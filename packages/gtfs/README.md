@@ -73,7 +73,7 @@ Location types are mapped as:
 
 ### Routes → Ways
 
-GTFS routes are converted to OSM ways with the following tags:
+Each route gets one way for each distinct line its trips run: one per shape, and one per stop pattern for trips that have no shape. Each way has the following tags:
 
 | GTFS Field         | OSM Tag                    |
 | ------------------ | -------------------------- |
@@ -85,6 +85,13 @@ GTFS routes are converted to OSM ways with the following tags:
 | `route_color`      | `color`                    |
 | `route_text_color` | `text_color`               |
 | `route_type`       | `route`, `gtfs:route_type` |
+
+Each way also gets:
+
+- `gtfs:geometry`: `shape` or `stops` (see [Geometry](#geometry))
+- `gtfs:shape_id`: the shape's id, on `shape` ways only
+- `gtfs:trip_count`: the number of trips that run the line
+- `gtfs:trip_ids`: those trips' ids, separated by `;`
 
 Route types are mapped to OSM route values:
 
@@ -101,12 +108,12 @@ Route types are mapped to OSM route values:
 
 ### Geometry
 
-Route geometry is derived from:
+Each trip's line comes from:
 
-1. **shapes.txt** (preferred) - Uses shape points to create accurate route paths
-2. **stop_times.txt** (fallback) - Uses stop sequence when shapes are unavailable
+1. **shapes.txt** (preferred): the trip's shape points. The way gets `gtfs:geometry=shape`.
+2. **stop_times.txt** (fallback): a straight line through the trip's stops, in `stop_sequence` order. Used when the feed has no shapes.txt, or the trip has no `shape_id`, or its shape is missing or has fewer than 2 valid points. Trips of a route with the same ordered stops share one way, with `gtfs:geometry=stops`. The way's nodes are the stop nodes, or untagged nodes at the stops when stops are excluded.
 
-Files are only parsed when needed for the conversion.
+stop_times.txt is only read when some trip needs the fallback. A route whose trips produce no line (for example, fewer than 2 stops with coordinates), and trips whose route is missing from routes.txt, are reported through `onProgress` at the `error` level.
 
 ## Options
 

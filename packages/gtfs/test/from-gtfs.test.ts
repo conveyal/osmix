@@ -13,7 +13,12 @@ import {
   wheelchairBoardingToOsm,
 } from "../src";
 import { routeToTags, stopToTags } from "../src/utils";
-import { createColonIdGtfsZip, createSharedShapeGtfsZip, createTestGtfsZip } from "./helpers";
+import {
+  createColonIdGtfsZip,
+  createGtfsZip,
+  createSharedShapeGtfsZip,
+  createTestGtfsZip,
+} from "./helpers";
 
 const MONACO_GTFS_PATH = fileURLToPath(
   new URL("../../../fixtures/monaco-gtfs.zip", import.meta.url),
@@ -404,12 +409,155 @@ describe("fromGtfs", () => {
     );
 
     const wayTags = Array.from({ length: osm.ways.size }, (_, i) => osm.ways.tags.getTags(i));
-    expect(wayTags.map((tags) => tags?.["ref:gtfs:route_id"]).sort()).toEqual([
-      "agency:100",
-      "plain",
-    ]);
+    expect(wayTags.map((tags) => tags?.["ref:gtfs:route_id"])).toEqual(
+      expect.arrayContaining(["agency:100", "plain"]),
+    );
+    expect(wayTags).toHaveLength(2);
     expect(wayTags.every((tags) => tags?.["gtfs:shape_id"] === "agency:shape:1")).toBe(true);
     expect(events.filter((event) => event.detail.level === "error")).toEqual([]);
+  });
+});
+
+const STOPS = `stop_id,stop_name,stop_lat,stop_lon
+s1,One,40.0,-74.0
+s2,Two,40.1,-74.1
+s3,Three,40.2,-74.2
+nowhere,No Coordinates,,`;
+const ROUTES = `route_id,route_short_name,route_type
+shaped,S,3
+bridge,BB,3`;
+
+async function convert(files: Record<string, string>, includeStops = true) {
+  const events: ProgressEvent[] = [];
+  const osm = await fromGtfs(createGtfsZip(files), { id: "test" }, { includeStops }, (event) =>
+    events.push(event),
+  );
+  const ways = Array.from({ length: osm.ways.size }, (_, index) => {
+    const way = osm.ways.getByIndex(index);
+    return { tags: way.tags ?? {}, refs: Array.from(way.refs) };
+  });
+  const errors = events
+    .filter((event) => event.detail.level === "error")
+    .map((event) => event.detail.msg);
+  return { osm, ways, errors };
+}
+
+describe("route lines from stop sequences", () => {
+  test("builds lines from stops when the feed has no shapes.txt", async () => {
+    const { osm, ways, errors } = await convert({
+      "stops.txt": STOPS,
+      "routes.txt": ROUTES,
+      "trips.txt": `trip_id,route_id,service_id
+t1,bridge,daily
+t2,bridge,daily
+t3,bridge,daily`,
+      // t1 and t2 share a pattern (listed out of order); t3 runs the other way.
+      "stop_times.txt": `trip_id,stop_id,stop_sequence
+t1,s2,10
+t1,s1,2
+t2,s1,1
+t2,s2,5
+t3,s2,1
+t3,s1,2`,
+    });
+
+    expect(errors).toEqual([]);
+    expect(ways).toHaveLength(2);
+    const stopNodeId = (name: string) => {
+      for (let i = 0; i < osm.nodes.size; i++) {
+        if (osm.nodes.tags.getTags(i)?.["name"] === name) return osm.nodes.ids.at(i);
+      }
+      throw Error(`No node named ${name}`);
+    };
+    const forward = ways.find((way) => Number(way.tags["gtfs:trip_count"]) === 2);
+    expect(forward?.refs).toEqual([stopNodeId("One"), stopNodeId("Two")]);
+    expect(forward?.tags["gtfs:geometry"]).toBe("stops");
+    expect(forward?.tags["gtfs:trip_ids"]).toBe("t1;t2");
+    expect(forward?.tags["gtfs:shape_id"]).toBeUndefined();
+    const backward = ways.find((way) => way.tags["gtfs:trip_ids"] === "t3");
+    expect(backward?.refs).toEqual([stopNodeId("Two"), stopNodeId("One")]);
+  });
+
+  test("builds lines from stops for trips with no usable shape", async () => {
+    const { ways, errors } = await convert({
+      "stops.txt": STOPS,
+      "routes.txt": ROUTES,
+      "trips.txt": `trip_id,route_id,service_id,shape_id
+t1,shaped,daily,shape1
+t2,bridge,daily,
+t3,bridge,daily,missing_shape
+t4,bridge,daily,one_point`,
+      "stop_times.txt": `trip_id,stop_id,stop_sequence
+t1,s1,1
+t1,s2,2
+t2,s1,1
+t2,s2,2
+t2,s3,3
+t3,s1,1
+t3,s2,2
+t3,s3,3
+t4,s3,1
+t4,s1,2`,
+      "shapes.txt": `shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence
+shape1,40.0,-74.0,1
+shape1,40.05,-74.05,2
+shape1,40.1,-74.1,3
+one_point,40.0,-74.0,1`,
+    });
+
+    expect(errors).toEqual([]);
+    const shaped = ways.filter((way) => way.tags["ref:gtfs:route_id"] === "shaped");
+    expect(shaped.map((way) => way.tags["gtfs:geometry"])).toEqual(["shape"]);
+    expect(shaped[0]?.refs).toHaveLength(3);
+    const bridge = ways.filter((way) => way.tags["ref:gtfs:route_id"] === "bridge");
+    expect(bridge.map((way) => [way.tags["gtfs:geometry"], way.tags["gtfs:trip_ids"]])).toEqual([
+      ["stops", "t2;t3"],
+      ["stops", "t4"],
+    ]);
+  });
+
+  test("creates one untagged node per stop when stops are excluded", async () => {
+    const { osm, ways } = await convert(
+      {
+        "stops.txt": STOPS,
+        "routes.txt": ROUTES,
+        "trips.txt": `trip_id,route_id,service_id
+t1,bridge,daily
+t2,bridge,daily`,
+        "stop_times.txt": `trip_id,stop_id,stop_sequence
+t1,s1,1
+t1,s2,2
+t2,s2,1
+t2,s3,2`,
+      },
+      false,
+    );
+
+    expect(ways).toHaveLength(2);
+    expect(osm.nodes.size).toBe(3);
+    expect(osm.nodes.tags.getTags(0)).toBeUndefined();
+    expect(ways[0]?.refs[1]).toBe(ways[1]?.refs[0]);
+  });
+
+  test("reports routes that get no line", async () => {
+    const { ways, errors } = await convert({
+      "stops.txt": STOPS,
+      "routes.txt": ROUTES,
+      "trips.txt": `trip_id,route_id,service_id
+t1,bridge,daily
+t2,ghost,daily`,
+      "stop_times.txt": `trip_id,stop_id,stop_sequence
+t1,s1,1
+t1,nowhere,2
+t2,s1,1
+t2,s2,2`,
+    });
+
+    expect(ways).toEqual([]);
+    expect(errors).toEqual([
+      "Skipped trips of routes missing from routes.txt: ghost",
+      "No line could be built for routes (no usable shape, and fewer than 2 stops with coordinates): bridge",
+    ]);
   });
 });
 
