@@ -219,7 +219,6 @@ export class Nodes extends Entities<OsmNode> {
   buildSpatialIndex(kind: NodeSpatialIndexKind = "all") {
     if (this.hasSpatialIndex(kind)) return;
 
-    console.time(`NodeIndex.buildSpatialIndex.${kind}`);
     if (kind === "all") {
       this.allSpatialIndex = IndirectKdIndex.build(
         this.lons.array,
@@ -247,7 +246,6 @@ export class Nodes extends Entities<OsmNode> {
         },
       );
     }
-    console.timeEnd(`NodeIndex.buildSpatialIndex.${kind}`);
   }
 
   /**
@@ -371,7 +369,6 @@ export class Nodes extends Entities<OsmNode> {
     ids: Float64Array;
     positions: Float64Array;
   } {
-    console.time("Nodes.withinBbox");
     const nodeCandidates = this.findIndexesWithinBbox(bbox);
     const nodePositions = new Float64Array(nodeCandidates.length * 2);
     const ids = new Float64Array(nodeCandidates.length);
@@ -388,7 +385,6 @@ export class Nodes extends Entities<OsmNode> {
       nodePositions[(i - skipped) * 2] = lon;
       nodePositions[(i - skipped) * 2 + 1] = lat;
     });
-    console.timeEnd("Nodes.withinBbox");
     return {
       ids: ids.subarray(0, nodeCandidates.length - skipped),
       positions: nodePositions.slice(0, (nodeCandidates.length - skipped) * 2),

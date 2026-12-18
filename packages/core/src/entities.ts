@@ -134,12 +134,10 @@ export abstract class Entities<T extends OsmEntity> {
    */
   buildIndex() {
     if (this.indexBuilt) return;
-    console.time(`${this.indexType}Index.buildIndex`);
     this.buildIndexComponent("ids", () => this.ids.buildIndex());
     this.buildIndexComponent("tags", () => this.tags.buildIndex());
     this.buildIndexComponent("entity-data", () => this.buildEntityIndex());
     this.indexBuilt = true;
-    console.timeEnd(`${this.indexType}Index.buildIndex`);
   }
 
   private buildIndexComponent(component: OsmEntityIndexComponent, build: () => void): void {

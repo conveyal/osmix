@@ -253,7 +253,6 @@ export class Relations extends Entities<OsmRelation> {
       this.spatialIndexBuilt = true;
       return this.spatialIndex;
     }
-    console.time("RelationIndex.buildSpatialIndex");
 
     this.spatialIndex = new Flatbush(this.size, 128, Float64Array, BufferConstructor);
 
@@ -291,7 +290,6 @@ export class Relations extends Entities<OsmRelation> {
     }
     this.spatialIndex.finish();
     this.spatialIndexBuilt = true;
-    console.timeEnd("RelationIndex.buildSpatialIndex");
     return this.spatialIndex;
   }
 
