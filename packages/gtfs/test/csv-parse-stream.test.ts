@@ -18,6 +18,21 @@ async function parseCsv(
 }
 
 describe("CsvParseStream", () => {
+  it("parses the same rows wherever the input is split into chunks", async () => {
+    const csv = 'id,name\r\n1,"says ""hi"""\r\n2,"a\r\nb",\r\n3,""""\r\n';
+    const expected = [
+      { id: "1", name: 'says "hi"' },
+      { id: "2", name: "a\r\nb", _2: "" },
+      { id: "3", name: '"' },
+    ];
+    expect(await parseCsv([csv], { skipFirstRow: true })).toEqual(expected);
+    for (let split = 1; split < csv.length; split++) {
+      const rows = await parseCsv([csv.slice(0, split), csv.slice(split)], { skipFirstRow: true });
+      expect(rows, `split at ${split}`).toEqual(expected);
+    }
+    expect(await parseCsv(csv.split(""), { skipFirstRow: true })).toEqual(expected);
+  });
+
   it("parses basic header + rows", async () => {
     const rows = await parseCsv(["id,name\n1,Alice\n2,Bob\n"]);
     expect(rows).toEqual([
