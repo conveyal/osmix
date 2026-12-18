@@ -91,7 +91,8 @@ Each way also gets:
 - `gtfs:geometry`: `shape` or `stops` (see [Geometry](#geometry))
 - `gtfs:shape_id`: the shape's id, on `shape` ways only
 - `gtfs:trip_count`: the number of trips that run the line
-- `gtfs:trip_ids`: those trips' ids, separated by `;`
+- `gtfs:trip_ids`: those trips' ids, separated by `;`, only with `includeTripIds: true`
+- `gtfs:route_sort_order`: the route's `route_sort_order`, when set
 
 Route types are mapped to OSM route values:
 
@@ -125,6 +126,8 @@ interface GtfsConversionOptions {
   includeStops?: boolean;
   /** Whether to include routes as ways. Default: true */
   includeRoutes?: boolean;
+  /** Whether to tag route ways with `gtfs:trip_ids`. Default: false */
+  includeTripIds?: boolean;
 }
 ```
 
