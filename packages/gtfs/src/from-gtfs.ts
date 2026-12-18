@@ -152,20 +152,21 @@ export class GtfsOsmBuilder {
       throw Error("No shape data found. Cannot process routes.");
     }
 
-    // Group trips by (shape_id, route_id) to ensure each route gets its own way
-    // even when multiple routes share the same shape geometry
-    const shapeRouteToTrips = new Map<string, { tripIds: string[] }>();
+    // Group trips by route, then by shape, so each route gets its own way even when routes
+    // share a shape. Nested maps keep the ids intact: GTFS ids may contain any character.
+    const routeShapeTrips = new Map<string, Map<string, string[]>>();
     this.onProgress(progressEvent("Loading trip data..."));
     for await (const trip of archive.iter("trips.txt")) {
       if (!trip.shape_id) continue;
 
-      const key = `${trip.shape_id}:${trip.route_id}`;
-      const existing = shapeRouteToTrips.get(key);
-      if (existing) {
-        existing.tripIds.push(trip.trip_id);
-      } else {
-        shapeRouteToTrips.set(key, { tripIds: [trip.trip_id] });
+      let shapeTrips = routeShapeTrips.get(trip.route_id);
+      if (!shapeTrips) {
+        shapeTrips = new Map();
+        routeShapeTrips.set(trip.route_id, shapeTrips);
       }
+      const tripIds = shapeTrips.get(trip.shape_id);
+      if (tripIds) tripIds.push(trip.trip_id);
+      else shapeTrips.set(trip.shape_id, [trip.trip_id]);
     }
 
     // Load routes into a map for lookup
@@ -174,33 +175,34 @@ export class GtfsOsmBuilder {
       routeMap.set(route.route_id, routeToTags(route));
     }
 
-    // Process unique (shape, route) pairs - one way per combination
+    // Process unique (route, shape) pairs - one way per combination
     let count = 0;
-    for (const [key, { tripIds }] of shapeRouteToTrips) {
-      const [shapeId, routeId] = key.split(":");
-      const routeTags = routeMap.get(routeId!);
+    for (const [routeId, shapeTrips] of routeShapeTrips) {
+      const routeTags = routeMap.get(routeId);
       if (!routeTags) continue;
 
-      const shapePoints = shapeMap.get(shapeId!);
-      if (!shapePoints || shapePoints.length < 2) {
-        this.onProgress(progressEvent(`No shape data found for shape ${shapeId}`, "error"));
-        continue;
-      }
+      for (const [shapeId, tripIds] of shapeTrips) {
+        const shapePoints = shapeMap.get(shapeId);
+        if (!shapePoints || shapePoints.length < 2) {
+          this.onProgress(progressEvent(`No shape data found for shape ${shapeId}`, "error"));
+          continue;
+        }
 
-      // Build tags with route info and all trip IDs for this route
-      const tags: OsmTags = {
-        ...routeTags,
-        "gtfs:shape_id": shapeId!,
-        "gtfs:trip_ids": tripIds.join(";"),
-        "gtfs:trip_count": tripIds.length,
-      };
+        // Build tags with route info and all trip IDs for this route
+        const tags: OsmTags = {
+          ...routeTags,
+          "gtfs:shape_id": shapeId,
+          "gtfs:trip_ids": tripIds.join(";"),
+          "gtfs:trip_count": tripIds.length,
+        };
 
-      // Create way from shape points
-      this.createWayFromShape(tags, shapePoints);
-      count++;
+        // Create way from shape points
+        this.createWayFromShape(tags, shapePoints);
+        count++;
 
-      if (count % 100 === 0) {
-        this.onProgress(progressEvent(`Processed ${count} shape-route pairs...`));
+        if (count % 100 === 0) {
+          this.onProgress(progressEvent(`Processed ${count} shape-route pairs...`));
+        }
       }
     }
 

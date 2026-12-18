@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+import type { ProgressEvent } from "@osmix/shared/progress";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -12,7 +13,7 @@ import {
   wheelchairBoardingToOsm,
 } from "../src";
 import { routeToTags, stopToTags } from "../src/utils";
-import { createSharedShapeGtfsZip, createTestGtfsZip } from "./helpers";
+import { createColonIdGtfsZip, createSharedShapeGtfsZip, createTestGtfsZip } from "./helpers";
 
 const MONACO_GTFS_PATH = fileURLToPath(
   new URL("../../../fixtures/monaco-gtfs.zip", import.meta.url),
@@ -391,6 +392,24 @@ describe("fromGtfs", () => {
     // Both should reference the same shape
     expect(redLineWay?.["gtfs:shape_id"]).toBe("shared_shape");
     expect(blueExpressWay?.["gtfs:shape_id"]).toBe("shared_shape");
+  });
+
+  test("keeps routes and shapes whose ids contain colons", async () => {
+    const events: ProgressEvent[] = [];
+    const osm = await fromGtfs(
+      createColonIdGtfsZip(),
+      { id: "colon-ids" },
+      { includeStops: false },
+      (event) => events.push(event),
+    );
+
+    const wayTags = Array.from({ length: osm.ways.size }, (_, i) => osm.ways.tags.getTags(i));
+    expect(wayTags.map((tags) => tags?.["ref:gtfs:route_id"]).sort()).toEqual([
+      "agency:100",
+      "plain",
+    ]);
+    expect(wayTags.every((tags) => tags?.["gtfs:shape_id"] === "agency:shape:1")).toBe(true);
+    expect(events.filter((event) => event.detail.level === "error")).toEqual([]);
   });
 });
 
