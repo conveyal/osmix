@@ -17,12 +17,17 @@ import type {
   GtfsTrip,
 } from "./types.ts";
 import {
+  BlobZipSource,
   BytesZipSource,
   openZipEntry,
+  readZipEntries,
   readZipEntriesSync,
   type ZipEntry,
   type ZipSource,
 } from "./zip.ts";
+
+/** GTFS zip data: bytes in memory, or a `Blob`/`File` that is read in slices as needed. */
+export type GtfsZipInput = ArrayBuffer | Uint8Array | Blob;
 
 /**
  * Map of GTFS filenames to their record types.
@@ -77,6 +82,18 @@ export class GtfsArchive {
     const bytes = zipData instanceof Uint8Array ? zipData : new Uint8Array(zipData);
     const source = new BytesZipSource(bytes);
     return new GtfsArchive(source, readZipEntriesSync(source));
+  }
+
+  /**
+   * Open a GtfsArchive from zip bytes or a `Blob`/`File`. A `Blob` is never read whole: only
+   * the zip's central directory is read here, and each file's slice when it is iterated.
+   *
+   * @throws If the data is not a ZIP archive, or is a ZIP64 archive.
+   */
+  static async open(zip: GtfsZipInput): Promise<GtfsArchive> {
+    if (!(zip instanceof Blob)) return GtfsArchive.fromZip(zip);
+    const source = new BlobZipSource(zip);
+    return new GtfsArchive(source, await readZipEntries(source));
   }
 
   /**

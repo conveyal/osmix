@@ -27,9 +27,22 @@ const osm = await fromGtfs(zipData, { id: "transit" });
 console.log(`Imported ${osm.nodes.size} stops and ${osm.ways.size} routes`);
 ```
 
+`fromGtfs` also takes a `Blob` or `File`, such as one from a file input. It is read in slices, so the whole zip is never held in memory:
+
+```ts check-docs
+import { fromGtfs } from "osmix";
+
+declare const input: HTMLInputElement;
+const file = input.files?.[0];
+if (file) {
+  const osm = await fromGtfs(file, { id: file.name });
+  console.log(`Imported ${osm.ways.size} route lines`);
+}
+```
+
 ### Using GtfsArchive for Custom Processing
 
-For more control, use `GtfsArchive` directly. Each iterator parses only the requested file and yields rows as they are read:
+For more control, use `GtfsArchive` directly: `GtfsArchive.fromZip(bytes)`, or `await GtfsArchive.open(bytesOrBlob)`, which also takes a `Blob` or `File`. Each iterator inflates and parses only the requested file, and yields rows as they are read:
 
 ```ts check-docs gtfs-zip
 import { GtfsArchive } from "osmix";

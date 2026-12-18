@@ -1,7 +1,7 @@
 import { zipSync } from "fflate";
 import { describe, expect, test } from "vitest";
 
-import { GtfsArchive } from "../src";
+import { fromGtfs, GtfsArchive } from "../src";
 import { BytesZipSource, openZipEntry, readZipEntriesSync } from "../src/zip";
 
 const encoder = new TextEncoder();
@@ -90,6 +90,51 @@ describe("ZIP reader", () => {
     const encrypted = patchCentralDirectory(zipSync({ "stops.txt": encoder.encode(STOPS) }), 8, 1);
     await expect(stopNames(GtfsArchive.fromZip(encrypted))).rejects.toThrow(
       "stops.txt is encrypted, which is not supported",
+    );
+  });
+
+  test("reads a Blob in slices, never whole", async () => {
+    // Larger than the 64 KiB read from the end of the archive, stored so it stays large.
+    const notes = encoder.encode("x".repeat(200_000));
+    const zip = zipSync({ "notes.txt": notes, "stops.txt": encoder.encode(STOPS) }, { level: 0 });
+    const slices: [number, number][] = [];
+    class SliceOnlyBlob extends Blob {
+      override slice(start?: number, end?: number, contentType?: string) {
+        slices.push([start ?? 0, end ?? this.size]);
+        return super.slice(start, end, contentType);
+      }
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        throw Error("read the whole blob");
+      }
+      override stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
+        throw Error("streamed the whole blob");
+      }
+    }
+
+    const archive = await GtfsArchive.open(new SliceOnlyBlob([zip]));
+    expect(archive.listFiles()).toEqual(["notes.txt", "stops.txt"]);
+    expect(await stopNames(archive)).toEqual(["One", "Two"]);
+    expect(slices.every(([start, end]) => end - start < zip.length)).toBe(true);
+  });
+
+  test("converts a Blob or File the same as bytes", async () => {
+    const zip = zipSync({
+      "stops.txt": encoder.encode(STOPS),
+      "routes.txt": encoder.encode("route_id,route_type\nr,3"),
+      "trips.txt": encoder.encode("trip_id,route_id,service_id\nt,r,daily"),
+      "stop_times.txt": encoder.encode("trip_id,stop_id,stop_sequence\nt,s1,1\nt,s2,2"),
+    });
+    const fromBytes = await fromGtfs(zip, { id: "bytes" });
+    for (const input of [new Blob([zip]), new File([zip], "feed.zip")]) {
+      const osm = await fromGtfs(input, { id: "blob" });
+      expect(osm.nodes.size).toBe(fromBytes.nodes.size);
+      expect(osm.ways.size).toBe(fromBytes.ways.size);
+    }
+  });
+
+  test("rejects a Blob that is not a ZIP archive", async () => {
+    await expect(GtfsArchive.open(new Blob(["stop_id,stop_name"]))).rejects.toThrow(
+      "Not a ZIP archive",
     );
   });
 });

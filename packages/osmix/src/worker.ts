@@ -326,14 +326,17 @@ export class OsmixWorker extends EventTarget {
     options,
     gtfsOptions,
   }: {
-    data: ArrayBufferLike | ReadableStream;
+    /** Zip bytes, a stream of them, or a `Blob`/`File`, which is read in slices as needed. */
+    data: ArrayBufferLike | ReadableStream | Blob;
     options?: Partial<OsmOptions>;
     gtfsOptions?: GtfsConversionOptions;
   }) {
     const osm = await fromGtfs(
-      data instanceof ReadableStream
-        ? new Uint8Array(await streamToBytes(data))
-        : new Uint8Array(data),
+      data instanceof Blob
+        ? data
+        : data instanceof ReadableStream
+          ? new Uint8Array(await streamToBytes(data))
+          : new Uint8Array(data),
       options,
       gtfsOptions,
       this.onProgress,

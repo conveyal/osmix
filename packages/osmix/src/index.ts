@@ -232,7 +232,7 @@ export {
   routeTypeToOsmRoute,
   wheelchairBoardingToOsm,
 } from "@osmix/gtfs";
-export type { GtfsFileName, GtfsFileTypeMap } from "@osmix/gtfs";
+export type { GtfsFileName, GtfsFileTypeMap, GtfsZipInput } from "@osmix/gtfs";
 
 // --- @osmix/json ---
 export {
