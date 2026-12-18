@@ -1,8 +1,26 @@
 # @osmix/gtfs
 
-## 0.0.13
+## 0.1.0
+
+### Minor Changes
+
+- Build route lines from stop sequences when a feed has no shapes.txt, or a trip has no usable shape. Trips of a route with the same ordered stops share one way, tagged `gtfs:geometry=stops`; ways built from shapes are tagged `gtfs:geometry=shape`. Routes that still get no line, and trips whose route is missing from routes.txt, are reported through `onProgress` at the `error` level instead of being dropped silently.
+
+- Use less memory importing large feeds: shapes are held as typed arrays of coordinates instead of row objects, and routes that run on the same shape share its nodes. Add `buildSpatialIndexes` (default `true`) to skip the spatial indexes when you only read entities back.
+
+- Stream each GTFS file out of the zip as it is parsed instead of inflating it whole, so reading a large stop_times.txt uses a fraction of the memory. Drops the `but-unzip` dependency. ZIP64 archives, encrypted entries and compression methods other than stored and deflate now throw a clear error. `GtfsArchive.fromZip` throws for data that is not a ZIP archive; `isGtfsZip` still returns false for it.
+
+- `fromGtfs` and the new `GtfsArchive.open` accept a `Blob` or `File` and read it in slices, so the whole zip is never held in memory. New exported type `GtfsZipInput`.
+
+- Lines built from stops merge a stop pattern and its exact reverse into one way by default, keeping the direction seen first. Pass `collapseReversePatterns: false` to keep one way per direction.
+
+- Leave `gtfs:trip_ids` off route ways by default; pass `includeTripIds: true` to keep it. `gtfs:trip_count` is unchanged. Route ways also get `gtfs:route_sort_order` when routes.txt sets it.
 
 ### Patch Changes
+
+- Parse CSV rows correctly when an escaped quote (`""`) or a `\r\n` line ending is split across two chunks of input. A split escaped quote lost its quote, and a split `\r\n` produced an empty row.
+
+- Keep routes and shapes whose GTFS ids contain `:`. They were dropped because trips were grouped under a `shape:route` string key.
 
 - Updated dependencies:
   - @osmix/core@0.3.1

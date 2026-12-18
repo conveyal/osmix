@@ -1,6 +1,12 @@
 # osmix
 
-## 0.4.1
+## 0.5.0
+
+### Minor Changes
+
+- `OsmixRemote.fromGtfs` and `fromFile` pass a GTFS `File` to the worker as is, which reads it in slices, instead of reading it into memory first; detecting a GTFS zip reads only its central directory. `GtfsZipInput` is re-exported.
+
+- `fromGtfs` builds route lines from stop sequences for trips with no usable shape, keeps routes whose ids contain `:`, and leaves `gtfs:trip_ids` off unless `includeTripIds: true`. New `buildSpatialIndexes` option. See `@osmix/gtfs`.
 
 ### Patch Changes
 
@@ -10,9 +16,9 @@
   - @osmix/change@0.2.1
   - @osmix/core@0.3.1
   - @osmix/geo@0.2.0
-  - @osmix/geojson@0.0.18
+  - @osmix/geojson@0.1.0
   - @osmix/geoparquet@0.1.12
-  - @osmix/gtfs@0.0.13
+  - @osmix/gtfs@0.1.0
   - @osmix/json@0.0.18
   - @osmix/load@0.1.1
   - @osmix/pbf@0.1.0

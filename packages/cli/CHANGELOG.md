@@ -4,10 +4,12 @@
 
 ### Patch Changes
 
+- Remove the console.time shim from the tile worker; @osmix/core no longer prints timings.
+
 - Updated dependencies:
   - @osmix/geo@0.2.0
   - @osmix/shortbread@0.1.1
-  - osmix@0.4.1
+  - osmix@0.5.0
 
 ## 0.0.2
 

@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- Stop printing index build and bbox query timings with console.time.
+
 - Way and relation `neighbors` queries use a typed port of `geoflatbush`'s `around` search instead of depending on `geoflatbush`. Results are unchanged.
 
 - Updated dependencies:

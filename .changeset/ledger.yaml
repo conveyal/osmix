@@ -3,10 +3,15 @@
   intents:
     - replace-dequal
     - ship-geojson-types
+"@osmix/cli@0.0.3":
+  dir: packages/cli
+  intents:
+    - big-bottles-wink
 "@osmix/core@0.3.1":
   dir: packages/core
   intents:
     - inline-geoflatbush
+    - little-taxis-wink
 "@osmix/geo@0.2.0":
   dir: packages/geo
   intents:
@@ -15,16 +20,29 @@
     - inline-tilebelt
     - ship-geojson-types
     - thick-flowers-give
-"@osmix/geojson@0.0.18":
+"@osmix/geojson@0.1.0":
   dir: packages/geojson
   intents:
+    - bright-tools-marry
     - inline-geojson-rewind
+    - sharp-turkeys-glow
     - ship-geojson-types
 "@osmix/geoparquet@0.1.12":
   dir: packages/geoparquet
   intents:
     - inline-geojson-rewind
     - ship-geojson-types
+"@osmix/gtfs@0.1.0":
+  dir: packages/gtfs
+  intents:
+    - breezy-wasps-swim
+    - curvy-poets-thank
+    - itchy-tools-wave
+    - light-plums-do
+    - lucky-seas-dig
+    - olive-dodos-watch
+    - quiet-bottles-dance
+    - small-eggs-fetch
 "@osmix/pbf@0.1.0":
   dir: packages/pbf
   intents:
@@ -52,7 +70,9 @@
   dir: packages/vt
   intents:
     - inline-pbf-protobuf
-osmix@0.4.1:
+osmix@0.5.0:
   dir: packages/osmix
   intents:
+    - little-birds-film
     - replace-dequal
+    - thin-monkeys-learn
