@@ -28,7 +28,19 @@ import type {
   Polygon,
 } from "geojson";
 
-import type { OsmGeoJSONFeature } from "./types.ts";
+import type { OsmGeoJSONFeature, OsmGeoJSONProperties } from "./types.ts";
+
+/**
+ * Flatten an entity's info and tags into feature properties. `id` and `type` are written
+ * last, so a tag with either key (such as a relation's `type=multipolygon`) cannot replace
+ * the entity's own id and type.
+ */
+function entityProperties(
+  entity: OsmNode | OsmWay | OsmRelation,
+  type: OsmGeoJSONProperties["type"],
+): OsmGeoJSONProperties {
+  return { ...entity.info, ...entity.tags, id: entity.id, type };
+}
 
 /**
  * Convert an OSM node to a GeoJSON Point feature.
@@ -50,12 +62,7 @@ export function nodeToFeature(node: OsmNode): OsmGeoJSONFeature<Point> {
       type: "Point",
       coordinates: [node.lon, node.lat],
     },
-    properties: {
-      id: node.id,
-      type: "node",
-      ...node.info,
-      ...node.tags,
-    },
+    properties: entityProperties(node, "node"),
   };
 }
 
@@ -96,12 +103,7 @@ export function wayToFeature(
           type: "LineString",
           coordinates: resolvedCoordinates,
         },
-    properties: {
-      id: way.id,
-      type: "way",
-      ...way.info,
-      ...way.tags,
-    },
+    properties: entityProperties(way, "way"),
   };
 }
 
@@ -155,12 +157,7 @@ export function relationToFeature(
           type: "MultiPolygon",
           coordinates: [],
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -173,12 +170,7 @@ export function relationToFeature(
           type: "Polygon",
           coordinates: rings[0]!,
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -189,12 +181,7 @@ export function relationToFeature(
         type: "MultiPolygon",
         coordinates: rings,
       },
-      properties: {
-        id: relation.id,
-        type: "relation",
-        ...relation.info,
-        ...relation.tags,
-      },
+      properties: entityProperties(relation, "relation"),
     };
   }
 
@@ -210,12 +197,7 @@ export function relationToFeature(
           type: "MultiLineString",
           coordinates: [],
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -227,12 +209,7 @@ export function relationToFeature(
           type: "LineString",
           coordinates: lineStrings[0]!,
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -243,12 +220,7 @@ export function relationToFeature(
         type: "MultiLineString",
         coordinates: lineStrings,
       },
-      properties: {
-        id: relation.id,
-        type: "relation",
-        ...relation.info,
-        ...relation.tags,
-      },
+      properties: entityProperties(relation, "relation"),
     };
   }
 
@@ -264,12 +236,7 @@ export function relationToFeature(
           type: "MultiPoint",
           coordinates: [],
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -281,12 +248,7 @@ export function relationToFeature(
           type: "Point",
           coordinates: points[0]!,
         },
-        properties: {
-          id: relation.id,
-          type: "relation",
-          ...relation.info,
-          ...relation.tags,
-        },
+        properties: entityProperties(relation, "relation"),
       };
     }
 
@@ -297,12 +259,7 @@ export function relationToFeature(
         type: "MultiPoint",
         coordinates: points,
       },
-      properties: {
-        id: relation.id,
-        type: "relation",
-        ...relation.info,
-        ...relation.tags,
-      },
+      properties: entityProperties(relation, "relation"),
     };
   }
 
@@ -316,12 +273,7 @@ export function relationToFeature(
         type: "GeometryCollection",
         geometries: [],
       },
-      properties: {
-        id: relation.id,
-        type: "relation",
-        ...relation.info,
-        ...relation.tags,
-      },
+      properties: entityProperties(relation, "relation"),
     };
   }
 
@@ -344,12 +296,7 @@ export function relationToFeature(
         type: "MultiPolygon",
         coordinates: coordinates.length > 0 ? coordinates : [],
       },
-      properties: {
-        id: relation.id,
-        type: "relation",
-        ...relation.info,
-        ...relation.tags,
-      },
+      properties: entityProperties(relation, "relation"),
     };
   }
 
@@ -361,12 +308,7 @@ export function relationToFeature(
       type: "GeometryCollection",
       geometries: [],
     },
-    properties: {
-      id: relation.id,
-      type: "relation",
-      ...relation.info,
-      ...relation.tags,
-    },
+    properties: entityProperties(relation, "relation"),
   };
 }
 

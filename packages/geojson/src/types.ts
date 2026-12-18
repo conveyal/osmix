@@ -18,19 +18,19 @@ import type {
 /**
  * GeoJSON Feature properties for OSM entities.
  *
- * Includes the OSM entity ID, type, and optionally tags and metadata.
- * All OSM tags are spread into the properties object.
+ * The entity's metadata (version, timestamp, user, etc.) and its tags are flattened into the
+ * properties object, so read a tag directly: `feature.properties["ref:gtfs:route_id"]`.
+ * Tags win over metadata with the same key. `id` and `type` always hold the entity's own ID
+ * and type, even when the entity has a tag with that key.
  */
-export type OsmGeoJSONProperties = {
+export interface OsmGeoJSONProperties extends OsmInfoParsed {
+  /** Tag values and metadata, keyed by tag or metadata name. */
+  [key: string]: OsmTags[string] | boolean | undefined;
   /** OSM entity ID. */
   id: number;
   /** Entity type: "node", "way", or "relation". */
   type: OsmEntityType;
-  /** OSM tags (key-value pairs). */
-  tags?: OsmTags;
-  /** Entity metadata (version, timestamp, user, etc.). */
-  info?: OsmInfoParsed;
-};
+}
 
 /**
  * GeoJSON Feature with OSM-specific properties.
