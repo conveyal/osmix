@@ -117,13 +117,14 @@ export class CsvParseStream {
       final: boolean,
       controller: TransformStreamDefaultController<Record<string, string>>,
     ) => {
+      const last = text.length - 1;
       for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        const isLast = i === text.length - 1;
-        const needsNext =
-          (inQuotes && (ch === options.escape || ch === options.quote)) ||
-          (!inQuotes && ch === "\r");
-        if (isLast && needsNext && !final) {
+        const ch = text.charAt(i);
+        if (
+          i === last &&
+          !final &&
+          (inQuotes ? ch === options.escape || ch === options.quote : ch === "\r")
+        ) {
           pending = ch;
           return;
         }
