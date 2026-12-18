@@ -307,7 +307,13 @@ export function* startCreateOsmFromGeoJSON(
   osm.buildSpatialIndexes();
 }
 
-// Helper to convert properties to tags
+const OSM_ENTITY_TYPES = new Set<unknown>(["node", "way", "relation"]);
+
+/**
+ * Convert feature properties to tags. A `type` property naming an OSM entity type is the one
+ * `osmEntityToGeoJSONFeature` writes, not a tag, so it is left out: as a tag it would replace a
+ * relation's `type=multipolygon` and turn the area into a logical relation.
+ */
 function propertiesToTags(properties: Record<string, unknown> | null): OsmTags | undefined {
   if (!properties || Object.keys(properties).length === 0) {
     return undefined;
@@ -315,6 +321,7 @@ function propertiesToTags(properties: Record<string, unknown> | null): OsmTags |
 
   const tags: OsmTags = {};
   for (const [key, value] of Object.entries(properties)) {
+    if (key === "type" && OSM_ENTITY_TYPES.has(value)) continue;
     // Convert value to string or number
     if (typeof value === "string" || typeof value === "number") {
       tags[key] = value;
