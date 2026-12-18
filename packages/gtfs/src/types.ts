@@ -135,6 +135,11 @@ export interface GtfsConversionOptions {
   includeStops?: boolean;
   /** Whether to include routes as ways. Default: true */
   includeRoutes?: boolean;
+  /**
+   * Whether to tag each route way with `gtfs:trip_ids`, the `;`-separated ids of the trips
+   * that run it. On large feeds this is thousands of ids per way. Default: false
+   */
+  includeTripIds?: boolean;
 }
 
 /**

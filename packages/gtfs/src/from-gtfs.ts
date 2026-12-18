@@ -58,7 +58,7 @@ export async function fromGtfs(
   }
 
   if (gtfsOptions.includeRoutes ?? true) {
-    await builder.processRoutes(archive);
+    await builder.processRoutes(archive, { includeTripIds: gtfsOptions.includeTripIds });
   }
 
   return builder.buildOsm();
@@ -138,8 +138,12 @@ export class GtfsOsmBuilder {
    * share geometry. Routes that end up with no way are reported through `onProgress`.
    *
    * @param archive - The GTFS archive
+   * @param options - `includeTripIds` adds a `gtfs:trip_ids` tag to each way
    */
-  async processRoutes(archive: GtfsArchive) {
+  async processRoutes(
+    archive: GtfsArchive,
+    options: Pick<GtfsConversionOptions, "includeTripIds"> = {},
+  ) {
     this.onProgress(progressEvent("Processing routes..."));
 
     const routeTags = new Map<string, OsmTags>();
@@ -168,7 +172,9 @@ export class GtfsOsmBuilder {
 
     const routesWithWays = new Set<string>();
     let count = 0;
-    const addRouteWay = (routeId: string, tags: OsmTags, refs: number[]) => {
+    const addRouteWay = (routeId: string, tags: OsmTags, tripIds: string[], refs: number[]) => {
+      tags["gtfs:trip_count"] = tripIds.length;
+      if (options.includeTripIds) tags["gtfs:trip_ids"] = tripIds.join(";");
       this.osm.ways.addWay({ id: this.nextWayId--, refs, tags });
       routesWithWays.add(routeId);
       count++;
@@ -183,10 +189,8 @@ export class GtfsOsmBuilder {
           ...routeTags.get(routeId),
           "gtfs:geometry": "shape",
           "gtfs:shape_id": shapeId,
-          "gtfs:trip_ids": tripIds.join(";"),
-          "gtfs:trip_count": tripIds.length,
         };
-        addRouteWay(routeId, tags, this.createShapeNodes(shapes.get(shapeId)!));
+        addRouteWay(routeId, tags, tripIds, this.createShapeNodes(shapes.get(shapeId)!));
       }
     }
 
@@ -204,10 +208,8 @@ export class GtfsOsmBuilder {
           const tags: OsmTags = {
             ...routeTags.get(routeId),
             "gtfs:geometry": "stops",
-            "gtfs:trip_ids": tripIds.join(";"),
-            "gtfs:trip_count": tripIds.length,
           };
-          addRouteWay(routeId, tags, refs);
+          addRouteWay(routeId, tags, tripIds, refs);
         }
       }
     }

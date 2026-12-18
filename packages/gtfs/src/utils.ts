@@ -175,6 +175,7 @@ export function routeToTags(route: GtfsRoute): OsmTags {
 
   // Route type as additional tag
   tags["gtfs:route_type"] = route.route_type;
+  if (route.route_sort_order) tags["gtfs:route_sort_order"] = route.route_sort_order;
 
   return tags;
 }

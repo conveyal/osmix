@@ -109,6 +109,14 @@ describe("stopToTags", () => {
 });
 
 describe("routeToTags", () => {
+  test("keeps route_sort_order", () => {
+    const tags = routeToTags({ route_id: "r", route_type: "3", route_sort_order: "7" });
+    expect(tags["gtfs:route_sort_order"]).toBe("7");
+    expect(
+      routeToTags({ route_id: "r", route_type: "3" })["gtfs:route_sort_order"],
+    ).toBeUndefined();
+  });
+
   test("normalizes valid hex colors", () => {
     const tags = routeToTags({
       route_id: "route1",
@@ -362,7 +370,11 @@ describe("fromGtfs", () => {
 
   test("creates separate ways for routes sharing the same shape", async () => {
     const zipData = await createSharedShapeGtfsZip();
-    const osm = await fromGtfs(zipData, { id: "shared-shape" }, { includeStops: false });
+    const osm = await fromGtfs(
+      zipData,
+      { id: "shared-shape" },
+      { includeStops: false, includeTripIds: true },
+    );
 
     // Should have 2 ways - one for each route, even though they share a shape
     expect(osm.ways.size).toBe(2);
@@ -416,6 +428,15 @@ describe("fromGtfs", () => {
     expect(wayTags.every((tags) => tags?.["gtfs:shape_id"] === "agency:shape:1")).toBe(true);
     expect(events.filter((event) => event.detail.level === "error")).toEqual([]);
   });
+
+  test("leaves out gtfs:trip_ids unless asked", async () => {
+    const osm = await fromGtfs(await createSharedShapeGtfsZip(), { id: "no-trip-ids" });
+    for (let i = 0; i < osm.ways.size; i++) {
+      const tags = osm.ways.tags.getTags(i);
+      expect(tags?.["gtfs:trip_ids"]).toBeUndefined();
+      expect(Number(tags?.["gtfs:trip_count"])).toBeGreaterThan(0);
+    }
+  });
 });
 
 const STOPS = `stop_id,stop_name,stop_lat,stop_lon
@@ -429,8 +450,11 @@ bridge,BB,3`;
 
 async function convert(files: Record<string, string>, includeStops = true) {
   const events: ProgressEvent[] = [];
-  const osm = await fromGtfs(createGtfsZip(files), { id: "test" }, { includeStops }, (event) =>
-    events.push(event),
+  const osm = await fromGtfs(
+    createGtfsZip(files),
+    { id: "test" },
+    { includeStops, includeTripIds: true },
+    (event) => events.push(event),
   );
   const ways = Array.from({ length: osm.ways.size }, (_, index) => {
     const way = osm.ways.getByIndex(index);
