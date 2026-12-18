@@ -1,6 +1,7 @@
 import type { FeatureCollection, LineString, MultiPolygon, Point, Polygon } from "geojson";
 import { describe, expect, it } from "vitest";
 
+import { osmEntityToGeoJSONFeature } from "../src/entity-to-feature";
 import { fromGeoJSON } from "../src/osm-from-geojson";
 
 describe("@osmix/geojson: createOsmFromGeoJSON", () => {
@@ -853,5 +854,49 @@ describe("@osmix/geojson: createOsmFromGeoJSON", () => {
     };
 
     await expect(fromGeoJSON(geojson)).rejects.toThrow("Outer ring of Polygon is not closed.");
+  });
+
+  it("round-trips exported multipolygons and keeps them areas", async () => {
+    const geojson: FeatureCollection<MultiPolygon> = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "MultiPolygon",
+            coordinates: [
+              [
+                [
+                  [0, 0],
+                  [1, 0],
+                  [1, 1],
+                  [0, 0],
+                ],
+              ],
+              [
+                [
+                  [2, 2],
+                  [3, 2],
+                  [3, 3],
+                  [2, 2],
+                ],
+              ],
+            ],
+          },
+          properties: { name: "Islands" },
+        },
+      ],
+    };
+    const first = await fromGeoJSON(geojson);
+    const exported = osmEntityToGeoJSONFeature(first, first.relations.getByIndex(0));
+    expect(exported.properties.type).toBe("relation");
+
+    const second = await fromGeoJSON({
+      type: "FeatureCollection",
+      features: [exported as GeoJSON.Feature<MultiPolygon>],
+    });
+    const relation = second.relations.getByIndex(0);
+    expect(relation.tags).toMatchObject({ type: "multipolygon", name: "Islands" });
+    expect(osmEntityToGeoJSONFeature(second, relation).geometry.type).toBe("MultiPolygon");
   });
 });
