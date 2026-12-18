@@ -140,6 +140,12 @@ export interface GtfsConversionOptions {
    * that run it. On large feeds this is thousands of ids per way. Default: false
    */
   includeTripIds?: boolean;
+  /**
+   * Whether to build spatial indexes on the result. Skip them when you only read entities
+   * back by id or index; spatial queries then need `osm.buildSpatialIndexes()` first.
+   * Default: true
+   */
+  buildSpatialIndexes?: boolean;
 }
 
 /**
