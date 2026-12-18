@@ -86,7 +86,7 @@ Each route gets one way for each distinct line its trips run: one per shape, and
 | `route_text_color` | `text_color`               |
 | `route_type`       | `route`, `gtfs:route_type` |
 
-Each way also gets:
+Ways that run on the same shape share its nodes. Each way also gets:
 
 - `gtfs:geometry`: `shape` or `stops` (see [Geometry](#geometry))
 - `gtfs:shape_id`: the shape's id, on `shape` ways only
@@ -128,6 +128,8 @@ interface GtfsConversionOptions {
   includeRoutes?: boolean;
   /** Whether to tag route ways with `gtfs:trip_ids`. Default: false */
   includeTripIds?: boolean;
+  /** Whether to build spatial indexes on the result. Default: true */
+  buildSpatialIndexes?: boolean;
 }
 ```
 

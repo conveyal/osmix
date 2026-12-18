@@ -437,6 +437,48 @@ describe("fromGtfs", () => {
       expect(Number(tags?.["gtfs:trip_count"])).toBeGreaterThan(0);
     }
   });
+
+  test("shares a shape's nodes across the routes that run on it", async () => {
+    const osm = await fromGtfs(
+      await createSharedShapeGtfsZip(),
+      { id: "shared-nodes" },
+      { includeStops: false },
+    );
+    expect(osm.ways.size).toBe(2);
+    expect(osm.nodes.size).toBe(3);
+    expect(Array.from(osm.ways.getByIndex(0).refs)).toEqual(
+      Array.from(osm.ways.getByIndex(1).refs),
+    );
+  });
+
+  test("orders shape points by shape_pt_sequence", async () => {
+    const osm = await fromGtfs(
+      createGtfsZip({
+        "routes.txt": "route_id,route_type\nr,3",
+        "trips.txt": "trip_id,route_id,service_id,shape_id\nt,r,daily,s",
+        "shapes.txt": `shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence
+s,3,3,30
+s,1,1,2
+s,2,2,10`,
+      }),
+      { id: "ordered" },
+    );
+    const refs = Array.from(osm.ways.getByIndex(0).refs);
+    expect(refs.map((ref) => osm.nodes.getNodeLonLat({ id: ref }))).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+  });
+
+  test("can skip the spatial indexes", async () => {
+    const zipData = await createTestGtfsZip();
+    const skipped = await fromGtfs(zipData, { id: "no-spatial" }, { buildSpatialIndexes: false });
+    expect(skipped.isReady()).toBe(true);
+    expect(skipped.hasSpatialIndexes()).toBe(false);
+    const built = await fromGtfs(zipData, { id: "spatial" });
+    expect(built.hasSpatialIndexes()).toBe(true);
+  });
 });
 
 const STOPS = `stop_id,stop_name,stop_lat,stop_lon

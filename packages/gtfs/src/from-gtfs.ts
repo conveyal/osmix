@@ -15,7 +15,7 @@ import { logProgress, type ProgressEvent, progressEvent } from "@osmix/shared/pr
 import type { OsmTags } from "@osmix/types";
 
 import { GtfsArchive } from "./gtfs-archive.ts";
-import type { GtfsConversionOptions, GtfsShapePoint } from "./types.ts";
+import type { GtfsConversionOptions } from "./types.ts";
 import { routeToTags, stopToTags } from "./utils.ts";
 
 /**
@@ -61,7 +61,7 @@ export async function fromGtfs(
     await builder.processRoutes(archive, { includeTripIds: gtfsOptions.includeTripIds });
   }
 
-  return builder.buildOsm();
+  return builder.buildOsm({ buildSpatialIndexes: gtfsOptions.buildSpatialIndexes });
 }
 
 /**
@@ -78,6 +78,8 @@ export class GtfsOsmBuilder {
 
   // Map GTFS stop_id to OSM node ID
   private stopIdToNodeId = new Map<string, number>();
+  // Map GTFS shape_id to the OSM node IDs of its points, shared by every way on the shape
+  private shapeIdToNodeIds = new Map<string, number[]>();
   // Whether processStops ran, so every stop with coordinates already has a node
   private stopsProcessed = false;
   // Stop coordinates as [lon, lat], loaded only when lines need stops that have no node
@@ -190,7 +192,7 @@ export class GtfsOsmBuilder {
           "gtfs:geometry": "shape",
           "gtfs:shape_id": shapeId,
         };
-        addRouteWay(routeId, tags, tripIds, this.createShapeNodes(shapes.get(shapeId)!));
+        addRouteWay(routeId, tags, tripIds, this.shapeNodeRefs(shapes, shapeId));
       }
     }
 
@@ -203,7 +205,7 @@ export class GtfsOsmBuilder {
       const routePatternTrips = await this.groupTripsByStopPattern(archive, tripRouteWithoutShape);
       for (const [routeId, patternTrips] of routePatternTrips) {
         for (const [pattern, tripIds] of patternTrips) {
-          const refs = await this.stopNodeRefs(archive, JSON.parse(pattern) as string[]);
+          const refs = await this.stopNodeRefs(archive, pattern);
           if (refs.length < 2) continue;
           const tags: OsmTags = {
             ...routeTags.get(routeId),
@@ -239,65 +241,94 @@ export class GtfsOsmBuilder {
   }
 
   /**
-   * Load shapes.txt into one list of valid points per shape, sorted by sequence. Shapes with
-   * fewer than 2 valid points are left out, so their trips fall back to their stops.
+   * Load shapes.txt into one array of `[lon, lat, lon, lat, ...]` per shape, in sequence
+   * order. Shapes with fewer than 2 valid points are left out, so their trips fall back to
+   * their stops.
    */
-  private async loadShapes(archive: GtfsArchive): Promise<Map<string, GtfsShapePoint[]>> {
-    const shapes = new Map<string, GtfsShapePoint[]>();
+  private async loadShapes(archive: GtfsArchive): Promise<Map<string, Float64Array>> {
+    const shapes = new Map<string, Float64Array>();
     if (!archive.hasFile("shapes.txt")) return shapes;
 
     this.onProgress(progressEvent("Loading shape data..."));
+    // Collect [sequence, lon, lat] triples as plain numbers instead of keeping each row.
+    const triples = new Map<string, number[]>();
     for await (const point of archive.iter("shapes.txt")) {
       const lat = Number.parseFloat(point.shape_pt_lat);
       const lon = Number.parseFloat(point.shape_pt_lon);
       if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
-      const points = shapes.get(point.shape_id);
-      if (points) points.push(point);
-      else shapes.set(point.shape_id, [point]);
+      const sequence = Number.parseInt(point.shape_pt_sequence, 10);
+      const points = triples.get(point.shape_id);
+      if (points) points.push(sequence, lon, lat);
+      else triples.set(point.shape_id, [sequence, lon, lat]);
     }
-    for (const [shapeId, points] of shapes) {
-      if (points.length < 2) {
-        shapes.delete(shapeId);
-        continue;
+
+    for (const [shapeId, points] of triples) {
+      triples.delete(shapeId);
+      const count = points.length / 3;
+      if (count < 2) continue;
+      const order = Array.from({ length: count }, (_, i) => i);
+      order.sort((a, b) => points[a * 3]! - points[b * 3]!);
+      const coordinates = new Float64Array(count * 2);
+      for (let i = 0; i < count; i++) {
+        coordinates[i * 2] = points[order[i]! * 3 + 1]!;
+        coordinates[i * 2 + 1] = points[order[i]! * 3 + 2]!;
       }
-      points.sort(
-        (a, b) =>
-          Number.parseInt(a.shape_pt_sequence, 10) - Number.parseInt(b.shape_pt_sequence, 10),
-      );
+      shapes.set(shapeId, coordinates);
     }
     return shapes;
   }
 
   /**
    * Read the stop sequence of each given trip from stop_times.txt and group the trips by
-   * route and by their ordered stop ids. Returns route id → stop pattern (JSON-encoded list
-   * of stop ids) → trip ids.
+   * route and by their ordered stops. Returns route id → stop pattern → trip ids, where a
+   * pattern is the trip's ordered stop ids.
    */
   private async groupTripsByStopPattern(
     archive: GtfsArchive,
     tripRoutes: Map<string, string>,
-  ): Promise<Map<string, Map<string, string[]>>> {
-    const tripStops = new Map<string, { sequence: number; stopId: string }[]>();
+  ): Promise<Map<string, Map<string[], string[]>>> {
+    // Keep each trip's stops as [sequence, stop number, ...] pairs of small integers, with
+    // stop ids interned, instead of an object and a string per stop_times.txt row.
+    const stopNumbers = new Map<string, number>();
+    const stopIds: string[] = [];
+    const tripStops = new Map<string, number[]>();
     for await (const stopTime of archive.iter("stop_times.txt")) {
       if (!tripRoutes.has(stopTime.trip_id)) continue;
-      const stop = {
-        sequence: Number.parseInt(stopTime.stop_sequence, 10),
-        stopId: stopTime.stop_id,
-      };
+      let stopNumber = stopNumbers.get(stopTime.stop_id);
+      if (stopNumber === undefined) {
+        stopNumber = stopIds.length;
+        stopIds.push(stopTime.stop_id);
+        stopNumbers.set(stopTime.stop_id, stopNumber);
+      }
+      const sequence = Number.parseInt(stopTime.stop_sequence, 10);
       const stops = tripStops.get(stopTime.trip_id);
-      if (stops) stops.push(stop);
-      else tripStops.set(stopTime.trip_id, [stop]);
+      if (stops) stops.push(sequence, stopNumber);
+      else tripStops.set(stopTime.trip_id, [sequence, stopNumber]);
     }
 
     const routePatternTrips = new Map<string, Map<string, string[]>>();
     for (const [tripId, routeId] of tripRoutes) {
       const stops = tripStops.get(tripId);
       if (!stops) continue;
-      stops.sort((a, b) => a.sequence - b.sequence);
-      const pattern = JSON.stringify(stops.map((stop) => stop.stopId));
+      tripStops.delete(tripId);
+      const order = Array.from({ length: stops.length / 2 }, (_, i) => i);
+      order.sort((a, b) => stops[a * 2]! - stops[b * 2]!);
+      const pattern = order.map((i) => stops[i * 2 + 1]).join(",");
       pushToGroup(routePatternTrips, routeId, pattern, tripId);
     }
-    return routePatternTrips;
+
+    const result = new Map<string, Map<string[], string[]>>();
+    for (const [routeId, patternTrips] of routePatternTrips) {
+      const patterns = new Map<string[], string[]>();
+      for (const [pattern, tripIds] of patternTrips) {
+        patterns.set(
+          pattern.split(",").map((stopNumber) => stopIds[Number(stopNumber)]!),
+          tripIds,
+        );
+      }
+      result.set(routeId, patterns);
+    }
+    return result;
   }
 
   /**
@@ -331,29 +362,36 @@ export class GtfsOsmBuilder {
   }
 
   /**
-   * Create one node for each point of a shape and return their ids.
+   * Node ids for a shape's points. The nodes are created the first time a shape is used and
+   * shared by every route way that runs on it.
    */
-  private createShapeNodes(shapePoints: GtfsShapePoint[]): number[] {
+  private shapeNodeRefs(shapes: Map<string, Float64Array>, shapeId: string): number[] {
+    const existing = this.shapeIdToNodeIds.get(shapeId);
+    if (existing) return existing;
+    const coordinates = shapes.get(shapeId);
+    if (!coordinates) throw Error(`Shape ${shapeId} has no coordinates`);
+
     const nodeRefs: number[] = [];
-    for (const point of shapePoints) {
+    for (let i = 0; i < coordinates.length; i += 2) {
       const nodeId = this.nextNodeId--;
-      this.osm.nodes.addNode({
-        id: nodeId,
-        lat: Number.parseFloat(point.shape_pt_lat),
-        lon: Number.parseFloat(point.shape_pt_lon),
-      });
+      this.osm.nodes.addNode({ id: nodeId, lon: coordinates[i]!, lat: coordinates[i + 1]! });
       nodeRefs.push(nodeId);
     }
+    this.shapeIdToNodeIds.set(shapeId, nodeRefs);
+    shapes.delete(shapeId);
     return nodeRefs;
   }
 
   /**
    * Build the OSM index with all entities.
+   *
+   * @param options - `buildSpatialIndexes: false` skips the spatial indexes, for callers
+   *   that only read entities back by id or index. Default: true
    */
-  buildOsm(): Osm {
+  buildOsm(options: Pick<GtfsConversionOptions, "buildSpatialIndexes"> = {}): Osm {
     this.onProgress(progressEvent("Building indexes..."));
     this.osm.buildIndexes();
-    this.osm.buildSpatialIndexes();
+    if (options.buildSpatialIndexes ?? true) this.osm.buildSpatialIndexes();
     return this.osm;
   }
 }
