@@ -59,4 +59,28 @@ describe("geojson helpers", () => {
       expect(feature.geometry.coordinates[0]).toHaveLength(3); // Should have 3 coordinates (closed ring)
     }
   });
+
+  it("keeps the entity id and type when tags use those keys", () => {
+    const way: OsmWay = { id: 10, refs: [1, 2, 1], tags: { area: "yes" } };
+    const getWay = (wayId: number) => (wayId === way.id ? way : null);
+    const relation: OsmRelation = {
+      id: 20,
+      members: [{ type: "way", ref: 10, role: "outer" }],
+      tags: { type: "multipolygon", id: "other" },
+    };
+    const feature = relationToFeature(relation, refToPosition, getWay);
+    expect(feature.properties.type).toBe("relation");
+    expect(feature.properties.id).toBe(20);
+  });
+
+  it("types flattened tags as readable properties", () => {
+    const feature = nodeToFeature({
+      id: 1,
+      lon: 0,
+      lat: 0,
+      tags: { "ref:gtfs:route_id": "agency:100" },
+    });
+    const routeId: string | number | boolean | undefined = feature.properties["ref:gtfs:route_id"];
+    expect(routeId).toBe("agency:100");
+  });
 });

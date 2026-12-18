@@ -89,7 +89,7 @@ console.log(`Imported ${osm.ways.size} ways`);
 | Export                 | Description                                  |
 | ---------------------- | -------------------------------------------- |
 | `OsmGeoJSONFeature<T>` | GeoJSON Feature with OSM properties          |
-| `OsmGeoJSONProperties` | Properties type (id, type, tags, info)       |
+| `OsmGeoJSONProperties` | `id`, `type`, and flattened tags and info    |
 | `ImportableGeoJSON`    | FeatureCollection types supported for import |
 | `ReadOsmDataTypes`     | Input types for `fromGeoJSON`                |
 
