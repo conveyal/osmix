@@ -1,8 +1,14 @@
 # @osmix/geojson
 
-## 0.0.18
+## 0.1.0
+
+### Minor Changes
+
+- Type `OsmGeoJSONProperties` as the flat properties features actually have: `id`, `type`, and every tag and info field, readable without a cast. `id` and `type` now always hold the entity's own values, even when a tag (such as a relation's `type=multipolygon`) uses that key.
 
 ### Patch Changes
+
+- `fromGeoJSON` ignores a `type` property of `node`, `way` or `relation`, the entity type that `osmEntityToGeoJSONFeature` writes, so exported multipolygons import back as areas.
 
 - Polygon winding now comes from the new `@osmix/geo/rewind` module (`rewindRing`, `rewindGeometry`, `rewindFeature`) instead of `@placemarkio/geojson-rewind`. That package lists `@changesets/cli` as a runtime dependency, so installing `@osmix/geojson`, `@osmix/geoparquet`, `@osmix/raster`, `@osmix/shapefile` or `osmix` no longer installs about 155 unneeded packages.
 
