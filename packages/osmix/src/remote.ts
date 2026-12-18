@@ -11,7 +11,7 @@
 import type { OsmChangeTypes, MergePlanOptions, PlanDecision } from "@osmix/change";
 import { Osm, type OsmInfo, type OsmOptions, type OsmTransferables } from "@osmix/core";
 import type { GeoParquetReadOptions } from "@osmix/geoparquet";
-import { type GtfsConversionOptions, isGtfsZip as isGtfsZipBytes } from "@osmix/gtfs";
+import { type GtfsConversionOptions, GtfsArchive } from "@osmix/gtfs";
 import type { OsmFromPbfOptions, OsmLoadDecision } from "@osmix/load";
 import type {
   DefaultSpeeds,
@@ -1086,13 +1086,16 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   /**
    * Load an `Osm` instance from GTFS (ZIP) data in a worker.
    * Data is sent to the first available worker, then synchronized across all workers.
+   * A `Blob` or `File` is passed to the worker as is, and read there in slices as needed.
    */
   async fromGtfs(
-    data: ArrayBufferLike | ReadableStream | Uint8Array | File,
+    data: ArrayBufferLike | ReadableStream | Uint8Array | Blob,
     options: Partial<OsmOptions> = {},
     gtfsOptions: GtfsConversionOptions = {},
   ) {
-    const transferableData = await this.getTransferableData(data);
+    const gtfsData = (value: typeof data) =>
+      value instanceof Blob ? Promise.resolve(value) : this.getTransferableData(value);
+    const transferableData = await gtfsData(data);
     const osmInfo = await this.runWithWorker(
       (worker) =>
         worker.fromGtfs(
@@ -1111,7 +1114,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
       osmInfo.id,
       this.isReplayableFile(data)
         ? async (worker, datasetId) => {
-            const replayData = await this.getTransferableData(data);
+            const replayData = await gtfsData(data);
             return worker.fromGtfs(
               transfer({
                 data: replayData,
@@ -1203,9 +1206,8 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    */
   private async isGtfsZip(file: File): Promise<boolean> {
     try {
-      const buffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      return isGtfsZipBytes(bytes);
+      // Reads only the zip's central directory, not the whole file.
+      return (await GtfsArchive.open(file)).hasRequiredFiles();
     } catch {
       return false;
     }

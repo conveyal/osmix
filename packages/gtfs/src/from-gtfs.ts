@@ -14,7 +14,7 @@ import { Osm, type OsmOptions } from "@osmix/core";
 import { logProgress, type ProgressEvent, progressEvent } from "@osmix/shared/progress";
 import type { OsmTags } from "@osmix/types";
 
-import { GtfsArchive } from "./gtfs-archive.ts";
+import { GtfsArchive, type GtfsZipInput } from "./gtfs-archive.ts";
 import type { GtfsConversionOptions } from "./types.ts";
 import { routeToTags, stopToTags } from "./utils.ts";
 
@@ -27,7 +27,8 @@ import { routeToTags, stopToTags } from "./utils.ts";
  * - Routes become ways: one per shape, and one per stop pattern for trips with no usable
  *   shape (see `GtfsOsmBuilder.processRoutes`)
  *
- * @param zipData - The GTFS zip file as ArrayBuffer or Uint8Array
+ * @param zipData - The GTFS zip file as bytes, or as a `Blob`/`File`, which is read in slices
+ *   so the whole zip is never held in memory
  * @param options - Osm index options (id, header)
  * @param gtfsOptions - GTFS conversion options
  * @param onProgress - Progress callback for UI feedback
@@ -45,13 +46,13 @@ import { routeToTags, stopToTags } from "./utils.ts";
  * ```
  */
 export async function fromGtfs(
-  zipData: ArrayBuffer | Uint8Array,
+  zipData: GtfsZipInput,
   options: Partial<OsmOptions> = {},
   gtfsOptions: GtfsConversionOptions = {},
   onProgress: (progress: ProgressEvent) => void = logProgress,
 ): Promise<Osm> {
   onProgress(progressEvent("Opening GTFS archive..."));
-  const archive = GtfsArchive.fromZip(zipData);
+  const archive = await GtfsArchive.open(zipData);
   const builder = new GtfsOsmBuilder(options, onProgress);
   if (gtfsOptions.includeStops ?? true) {
     await builder.processStops(archive);

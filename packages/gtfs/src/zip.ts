@@ -2,7 +2,8 @@
  * Minimal ZIP reader for GTFS archives.
  *
  * Lists entries from the central directory and streams one entry at a time, inflating it as
- * it is read, so a large file such as stop_times.txt is never held in memory whole. Supports stored
+ * it is read, so a large file such as stop_times.txt is never held in memory whole. Reads from
+ * bytes already in memory or from a `Blob`/`File`, which is read in slices. Supports stored
  * and deflated entries. ZIP64 archives, encrypted entries and other compression methods throw.
  *
  * @module
@@ -84,11 +85,42 @@ export class BytesZipSource implements ZipSource {
   }
 }
 
+/** A `ZipSource` over a `Blob` or `File`. Only the slices that are read are loaded. */
+export class BlobZipSource implements ZipSource {
+  readonly blob: Blob;
+
+  constructor(blob: Blob) {
+    this.blob = blob;
+  }
+
+  get size() {
+    return this.blob.size;
+  }
+
+  async read(start: number, end: number) {
+    if (end > this.blob.size) throw Error("ZIP data ends before the expected end of a record");
+    return new Uint8Array(await this.blob.slice(start, end).arrayBuffer());
+  }
+
+  stream(start: number, end: number) {
+    return this.blob.slice(start, end).stream();
+  }
+}
+
 /** List the entries of a ZIP archive held in memory. */
 export function readZipEntriesSync(source: BytesZipSource): ZipEntry[] {
   const tailStart = Math.max(0, source.size - END_OF_CENTRAL_DIRECTORY_SIZE - MAX_COMMENT_SIZE);
   const directory = findCentralDirectory(source.readSync(tailStart, source.size));
   const records = source.readSync(directory.offset, directory.offset + directory.size);
+  return parseCentralDirectory(records, directory.count);
+}
+
+/** List the entries of a ZIP archive. Reads only the archive's end and central directory. */
+export async function readZipEntries(source: ZipSource): Promise<ZipEntry[]> {
+  if (source instanceof BytesZipSource) return readZipEntriesSync(source);
+  const tailStart = Math.max(0, source.size - END_OF_CENTRAL_DIRECTORY_SIZE - MAX_COMMENT_SIZE);
+  const directory = findCentralDirectory(await source.read(tailStart, source.size));
+  const records = await source.read(directory.offset, directory.offset + directory.size);
   return parseCentralDirectory(records, directory.count);
 }
 

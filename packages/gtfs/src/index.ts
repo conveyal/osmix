@@ -34,7 +34,12 @@
  */
 
 export { fromGtfs, GtfsOsmBuilder } from "./from-gtfs.ts";
-export { GtfsArchive, type GtfsFileName, type GtfsFileTypeMap } from "./gtfs-archive.ts";
+export {
+  GtfsArchive,
+  type GtfsFileName,
+  type GtfsFileTypeMap,
+  type GtfsZipInput,
+} from "./gtfs-archive.ts";
 export {
   type GtfsAgency,
   type GtfsConversionOptions,

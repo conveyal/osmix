@@ -405,6 +405,22 @@ describe("OsmixRemote", () => {
       await expect(remote.has(dataset.id)).resolves.toBe(true);
     });
 
+    it("loads and replays a GTFS File without reading it into the remote", async () => {
+      using remote = new RecoveryTestRemote();
+      await remote.initializeWorkerPool(1, undefined, undefined, true);
+      const zip = await getFixtureFile("monaco-gtfs.zip");
+      const file = new File([new Uint8Array(zip)], "monaco-gtfs.zip");
+      const readWhole = vi.spyOn(file, "arrayBuffer");
+      const dataset = await remote.fromFile(file, { id: "gtfs-file" });
+      expect(dataset.stats.ways).toBeGreaterThan(0);
+      expect(readWhole).not.toHaveBeenCalled();
+      await remote.getWorker().delete(dataset.id);
+
+      await remote.restoreForTest();
+
+      await expect(remote.has(dataset.id)).resolves.toBe(true);
+    });
+
     it("uses subclass-owned durable recovery sources", async () => {
       using remote = new RecoveryTestRemote();
       await remote.initializeWorkerPool(1, undefined, undefined, true);
