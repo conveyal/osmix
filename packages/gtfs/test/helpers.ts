@@ -82,3 +82,30 @@ shared_shape,40.7614,-73.9776,3`),
 
   return zipSync(files);
 }
+
+/**
+ * Create a GTFS zip whose route, shape and trip ids contain colons, as agency-prefixed
+ * and merged feeds often do.
+ */
+export function createColonIdGtfsZip(): Uint8Array {
+  const encoder = new TextEncoder();
+  return zipSync({
+    "stops.txt": encoder.encode(`stop_id,stop_name,stop_lat,stop_lon
+agency:stop:1,Stop A,40.7128,-74.0060
+agency:stop:2,Stop B,40.7614,-73.9776`),
+    "routes.txt": encoder.encode(`route_id,route_short_name,route_type
+agency:100,100,3
+plain,P,3`),
+    "trips.txt": encoder.encode(`trip_id,route_id,service_id,shape_id
+agency:trip:1,agency:100,daily,agency:shape:1
+agency:trip:2,plain,daily,agency:shape:1`),
+    "stop_times.txt": encoder.encode(`trip_id,stop_id,stop_sequence
+agency:trip:1,agency:stop:1,1
+agency:trip:1,agency:stop:2,2
+agency:trip:2,agency:stop:1,1
+agency:trip:2,agency:stop:2,2`),
+    "shapes.txt": encoder.encode(`shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence
+agency:shape:1,40.7128,-74.0060,1
+agency:shape:1,40.7614,-73.9776,2`),
+  });
+}
