@@ -24,6 +24,7 @@ const install = spawnSync(
     "--no-save",
     "--os=*",
     "--cpu=*",
+    "--libc=*",
     `@opentui/core@${corePackage.version}`,
     `@opentui/three@${threePackage.version}`,
   ],
