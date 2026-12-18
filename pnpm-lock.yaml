@@ -806,9 +806,6 @@ importers:
       '@osmix/types':
         specifier: workspace:*
         version: link:../types
-      but-unzip:
-        specifier: ^0.1.10
-        version: 0.1.10
     devDependencies:
       fflate:
         specifier: ^0.8.3

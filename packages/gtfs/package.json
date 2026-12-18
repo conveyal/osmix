@@ -24,8 +24,7 @@
     "@osmix/core": "workspace:*",
     "@osmix/raster": "workspace:*",
     "@osmix/shared": "workspace:*",
-    "@osmix/types": "workspace:*",
-    "but-unzip": "^0.1.10"
+    "@osmix/types": "workspace:*"
   },
   "devDependencies": {
     "fflate": "^0.8.3",

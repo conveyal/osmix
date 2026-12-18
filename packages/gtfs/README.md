@@ -206,7 +206,5 @@ Class for more fine-grained control over the conversion process.
 
 ## Dependencies
 
-- [but-unzip](https://github.com/nicolo-ribaudo/but-unzip) - ZIP file parsing
-- [csv-parse](https://www.npmjs.com/package/csv-parse) - CSV parsing from the csv npm
-  project
+- No third-party runtime dependencies. ZIP reading uses the platform's `DecompressionStream`, and the streaming CSV parser is adapted from [csv-parser](https://github.com/mafintosh/csv-parser).
 - [@osmix/core](../core) - OSM data structures
