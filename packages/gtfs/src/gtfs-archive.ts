@@ -1,13 +1,11 @@
 /**
  * Lazy GTFS archive parser with streaming CSV support.
  *
- * Only parses CSV files when they are accessed, not upfront.
- * Uses shared CsvParseStream for true line-by-line streaming.
+ * Only parses CSV files when they are accessed, not upfront. Each file is inflated as it is
+ * read and parsed row by row, so even a large stop_times.txt is never held in memory whole.
  *
  * @module
  */
-
-import { unzip, type ZipItem } from "but-unzip";
 
 import { CsvParseStream } from "./csv-parse-stream.ts";
 import type {
@@ -18,7 +16,13 @@ import type {
   GtfsStopTime,
   GtfsTrip,
 } from "./types.ts";
-import { bytesToTextStream } from "./utils.ts";
+import {
+  BytesZipSource,
+  openZipEntry,
+  readZipEntriesSync,
+  type ZipEntry,
+  type ZipSource,
+} from "./zip.ts";
 
 /**
  * Map of GTFS filenames to their record types.
@@ -42,30 +46,37 @@ export type GtfsFileName = keyof GtfsFileTypeMap;
  * corresponding iterator is called for the first time.
  * Iterators yield typed rows one record at a time.
  */
-export class GtfsArchive {
-  private entries: Map<string, ZipItem>;
+const REQUIRED_GTFS_FILES = [
+  "agency.txt",
+  "stops.txt",
+  "routes.txt",
+  "trips.txt",
+  "stop_times.txt",
+];
 
-  private constructor(entries: Map<string, ZipItem>) {
-    this.entries = entries;
+export class GtfsArchive {
+  private source: ZipSource;
+  private entries: Map<string, ZipEntry>;
+
+  private constructor(source: ZipSource, entries: ZipEntry[]) {
+    this.source = source;
+    this.entries = new Map();
+    for (const entry of entries) {
+      // Remove directory prefix and store by filename
+      const name = entry.name.replace(/^.*\//, "");
+      if (name.endsWith(".txt")) this.entries.set(name, entry);
+    }
   }
 
   /**
    * Create a GtfsArchive from zip data.
+   *
+   * @throws If the data is not a ZIP archive, or is a ZIP64 archive.
    */
   static fromZip(zipData: ArrayBuffer | Uint8Array): GtfsArchive {
     const bytes = zipData instanceof Uint8Array ? zipData : new Uint8Array(zipData);
-    const items = unzip(bytes);
-
-    const entries = new Map<string, ZipItem>();
-    for (const item of items) {
-      // Remove directory prefix and store by filename
-      const name = item.filename.replace(/^.*\//, "");
-      if (name.endsWith(".txt")) {
-        entries.set(name, item);
-      }
-    }
-
-    return new GtfsArchive(entries);
+    const source = new BytesZipSource(bytes);
+    return new GtfsArchive(source, readZipEntriesSync(source));
   }
 
   /**
@@ -76,21 +87,19 @@ export class GtfsArchive {
   }
 
   /**
+   * Whether the archive has every file the GTFS specification requires: agency.txt,
+   * stops.txt, routes.txt, trips.txt and stop_times.txt. Names are compared without case.
+   */
+  hasRequiredFiles(): boolean {
+    const names = new Set(this.listFiles().map((name) => name.toLowerCase()));
+    return REQUIRED_GTFS_FILES.every((name) => names.has(name));
+  }
+
+  /**
    * List all files in the archive.
    */
   listFiles(): string[] {
     return Array.from(this.entries.keys());
-  }
-
-  /**
-   * Get a readable stream of bytes for a file.
-   */
-  private async getFileBytes(filename: string): Promise<Uint8Array | null> {
-    const entry = this.entries.get(filename);
-    if (!entry) return null;
-
-    const data = entry.read();
-    return data instanceof Promise ? await data : data;
   }
 
   /**
@@ -115,11 +124,13 @@ export class GtfsArchive {
   async *iter<F extends GtfsFileName>(
     filename: F,
   ): AsyncGenerator<GtfsFileTypeMap[F], void, unknown> {
-    const bytes = await this.getFileBytes(filename);
-    if (!bytes) return;
+    const entry = this.entries.get(filename);
+    if (!entry) return;
 
-    const textStream = bytesToTextStream(bytes);
-    const csvStream = textStream.pipeThrough(new CsvParseStream({ skipFirstRow: true }));
+    const bytes = await openZipEntry(this.source, entry);
+    const csvStream = bytes
+      .pipeThrough(new TextDecoderStream())
+      .pipeThrough(new CsvParseStream({ skipFirstRow: true }));
 
     const reader = csvStream.getReader();
     try {
@@ -129,6 +140,8 @@ export class GtfsArchive {
         yield value as unknown as GtfsFileTypeMap[F];
       }
     } finally {
+      // Stop inflating and parsing when the caller stops early.
+      await reader.cancel();
       reader.releaseLock();
     }
   }
