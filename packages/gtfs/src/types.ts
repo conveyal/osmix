@@ -141,6 +141,13 @@ export interface GtfsConversionOptions {
    */
   includeTripIds?: boolean;
   /**
+   * Whether trips whose stops are the exact reverse of another stop pattern on the same route
+   * share that pattern's way, instead of getting a second way over the same stops. Applies to
+   * lines built from stops; ways from shapes.txt are never merged. The way keeps the direction
+   * that was seen first in trips.txt, and counts the trips of both. Default: true
+   */
+  collapseReversePatterns?: boolean;
+  /**
    * Whether to build spatial indexes on the result. Skip them when you only read entities
    * back by id or index; spatial queries then need `osm.buildSpatialIndexes()` first.
    * Default: true

@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import {
   fromGtfs,
   GtfsArchive,
+  type GtfsConversionOptions,
   GtfsOsmBuilder,
   isGtfsZip,
   routeTypeToOsmRoute,
@@ -490,12 +491,29 @@ const ROUTES = `route_id,route_short_name,route_type
 shaped,S,3
 bridge,BB,3`;
 
-async function convert(files: Record<string, string>, includeStops = true) {
+// t1 and t2 share a pattern (listed out of order); t3 runs the same stops the other way.
+const NO_SHAPES_FEED = {
+  "stops.txt": STOPS,
+  "routes.txt": ROUTES,
+  "trips.txt": `trip_id,route_id,service_id
+t1,bridge,daily
+t2,bridge,daily
+t3,bridge,daily`,
+  "stop_times.txt": `trip_id,stop_id,stop_sequence
+t1,s2,10
+t1,s1,2
+t2,s1,1
+t2,s2,5
+t3,s2,1
+t3,s1,2`,
+};
+
+async function convert(files: Record<string, string>, options: GtfsConversionOptions = {}) {
   const events: ProgressEvent[] = [];
   const osm = await fromGtfs(
     createGtfsZip(files),
     { id: "test" },
-    { includeStops, includeTripIds: true },
+    { includeTripIds: true, ...options },
     (event) => events.push(event),
   );
   const ways = Array.from({ length: osm.ways.size }, (_, index) => {
@@ -509,22 +527,9 @@ async function convert(files: Record<string, string>, includeStops = true) {
 }
 
 describe("route lines from stop sequences", () => {
-  test("builds lines from stops when the feed has no shapes.txt", async () => {
-    const { osm, ways, errors } = await convert({
-      "stops.txt": STOPS,
-      "routes.txt": ROUTES,
-      "trips.txt": `trip_id,route_id,service_id
-t1,bridge,daily
-t2,bridge,daily
-t3,bridge,daily`,
-      // t1 and t2 share a pattern (listed out of order); t3 runs the other way.
-      "stop_times.txt": `trip_id,stop_id,stop_sequence
-t1,s2,10
-t1,s1,2
-t2,s1,1
-t2,s2,5
-t3,s2,1
-t3,s1,2`,
+  test("builds one way per stop pattern and direction when asked", async () => {
+    const { osm, ways, errors } = await convert(NO_SHAPES_FEED, {
+      collapseReversePatterns: false,
     });
 
     expect(errors).toEqual([]);
@@ -542,6 +547,30 @@ t3,s1,2`,
     expect(forward?.tags["gtfs:shape_id"]).toBeUndefined();
     const backward = ways.find((way) => way.tags["gtfs:trip_ids"] === "t3");
     expect(backward?.refs).toEqual([stopNodeId("Two"), stopNodeId("One")]);
+  });
+
+  test("merges a stop pattern and its reverse into one way by default", async () => {
+    const { ways, errors } = await convert(NO_SHAPES_FEED);
+
+    expect(errors).toEqual([]);
+    expect(ways).toHaveLength(1);
+    expect(ways[0]?.tags["gtfs:geometry"]).toBe("stops");
+    expect(ways[0]?.tags["gtfs:trip_ids"]).toBe("t1;t2;t3");
+    expect(Number(ways[0]?.tags["gtfs:trip_count"])).toBe(3);
+  });
+
+  test("keeps the direction seen first when merging reverse patterns", async () => {
+    const { osm, ways } = await convert({
+      ...NO_SHAPES_FEED,
+      "trips.txt": `trip_id,route_id,service_id
+t3,bridge,daily
+t1,bridge,daily`,
+    });
+    const names = ways[0]?.refs.map((ref) => {
+      const index = osm.nodes.ids.getIndexFromId(ref);
+      return osm.nodes.tags.getTags(index)?.["name"];
+    });
+    expect(names).toEqual(["Two", "One"]);
   });
 
   test("builds lines from stops for trips with no usable shape", async () => {
@@ -596,7 +625,7 @@ t1,s2,2
 t2,s2,1
 t2,s3,2`,
       },
-      false,
+      { includeStops: false },
     );
 
     expect(ways).toHaveLength(2);

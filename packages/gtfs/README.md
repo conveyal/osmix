@@ -125,7 +125,7 @@ Route types are mapped to OSM route values:
 Each trip's line comes from:
 
 1. **shapes.txt** (preferred): the trip's shape points. The way gets `gtfs:geometry=shape`.
-2. **stop_times.txt** (fallback): a straight line through the trip's stops, in `stop_sequence` order. Used when the feed has no shapes.txt, or the trip has no `shape_id`, or its shape is missing or has fewer than 2 valid points. Trips of a route with the same ordered stops share one way, with `gtfs:geometry=stops`. The way's nodes are the stop nodes, or untagged nodes at the stops when stops are excluded.
+2. **stop_times.txt** (fallback): a straight line through the trip's stops, in `stop_sequence` order. Used when the feed has no shapes.txt, or the trip has no `shape_id`, or its shape is missing or has fewer than 2 valid points. Trips of a route with the same ordered stops share one way, with `gtfs:geometry=stops`. By default, trips that run the same stops in reverse order share that way too, which keeps the direction seen first; pass `collapseReversePatterns: false` to give each direction its own way. The way's nodes are the stop nodes, or untagged nodes at the stops when stops are excluded.
 
 stop_times.txt is only read when some trip needs the fallback. A route whose trips produce no line (for example, fewer than 2 stops with coordinates), and trips whose route is missing from routes.txt, are reported through `onProgress` at the `error` level.
 
@@ -141,6 +141,8 @@ interface GtfsConversionOptions {
   includeRoutes?: boolean;
   /** Whether to tag route ways with `gtfs:trip_ids`. Default: false */
   includeTripIds?: boolean;
+  /** Whether lines built from stops merge a pattern and its exact reverse. Default: true */
+  collapseReversePatterns?: boolean;
   /** Whether to build spatial indexes on the result. Default: true */
   buildSpatialIndexes?: boolean;
 }

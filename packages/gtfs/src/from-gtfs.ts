@@ -59,7 +59,10 @@ export async function fromGtfs(
   }
 
   if (gtfsOptions.includeRoutes ?? true) {
-    await builder.processRoutes(archive, { includeTripIds: gtfsOptions.includeTripIds });
+    await builder.processRoutes(archive, {
+      includeTripIds: gtfsOptions.includeTripIds,
+      collapseReversePatterns: gtfsOptions.collapseReversePatterns,
+    });
   }
 
   return builder.buildOsm({ buildSpatialIndexes: gtfsOptions.buildSpatialIndexes });
@@ -141,11 +144,12 @@ export class GtfsOsmBuilder {
    * share geometry. Routes that end up with no way are reported through `onProgress`.
    *
    * @param archive - The GTFS archive
-   * @param options - `includeTripIds` adds a `gtfs:trip_ids` tag to each way
+   * @param options - `includeTripIds` adds a `gtfs:trip_ids` tag to each way.
+   *   `collapseReversePatterns` (default true) merges a stop pattern and its exact reverse.
    */
   async processRoutes(
     archive: GtfsArchive,
-    options: Pick<GtfsConversionOptions, "includeTripIds"> = {},
+    options: Pick<GtfsConversionOptions, "includeTripIds" | "collapseReversePatterns"> = {},
   ) {
     this.onProgress(progressEvent("Processing routes..."));
 
@@ -203,7 +207,11 @@ export class GtfsOsmBuilder {
           `Building lines from stop_times.txt for ${tripRouteWithoutShape.size} trips with no usable shape...`,
         ),
       );
-      const routePatternTrips = await this.groupTripsByStopPattern(archive, tripRouteWithoutShape);
+      const routePatternTrips = await this.groupTripsByStopPattern(
+        archive,
+        tripRouteWithoutShape,
+        options.collapseReversePatterns ?? true,
+      );
       for (const [routeId, patternTrips] of routePatternTrips) {
         for (const [pattern, tripIds] of patternTrips) {
           const refs = await this.stopNodeRefs(archive, pattern);
@@ -282,11 +290,14 @@ export class GtfsOsmBuilder {
   /**
    * Read the stop sequence of each given trip from stop_times.txt and group the trips by
    * route and by their ordered stops. Returns route id → stop pattern → trip ids, where a
-   * pattern is the trip's ordered stop ids.
+   * pattern is the trip's ordered stop ids. With `collapseReverse`, a trip whose stops are the
+   * exact reverse of an earlier pattern on its route joins that pattern, which keeps the
+   * direction it was first seen in.
    */
   private async groupTripsByStopPattern(
     archive: GtfsArchive,
     tripRoutes: Map<string, string>,
+    collapseReverse: boolean,
   ): Promise<Map<string, Map<string[], string[]>>> {
     // Keep each trip's stops as [sequence, stop number, ...] pairs of small integers, with
     // stop ids interned, instead of an object and a string per stop_times.txt row.
@@ -314,7 +325,12 @@ export class GtfsOsmBuilder {
       tripStops.delete(tripId);
       const order = Array.from({ length: stops.length / 2 }, (_, i) => i);
       order.sort((a, b) => stops[a * 2]! - stops[b * 2]!);
-      const pattern = order.map((i) => stops[i * 2 + 1]).join(",");
+      const stopNumbersInOrder = order.map((i) => stops[i * 2 + 1]!);
+      let pattern = stopNumbersInOrder.join(",");
+      if (collapseReverse) {
+        const reverse = stopNumbersInOrder.reverse().join(",");
+        if (routePatternTrips.get(routeId)?.has(reverse)) pattern = reverse;
+      }
       pushToGroup(routePatternTrips, routeId, pattern, tripId);
     }
 
