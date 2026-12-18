@@ -109,3 +109,15 @@ agency:shape:1,40.7128,-74.0060,1
 agency:shape:1,40.7614,-73.9776,2`),
   });
 }
+
+/**
+ * Zip GTFS files given as CSV text, keyed by file name.
+ */
+export function createGtfsZip(files: Record<string, string>): Uint8Array {
+  const encoder = new TextEncoder();
+  return zipSync(
+    Object.fromEntries(
+      Object.entries(files).map(([name, text]) => [name, encoder.encode(text.trim())]),
+    ),
+  );
+}
