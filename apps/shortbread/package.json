@@ -9,14 +9,14 @@
     "stress:regional": "node test/regional-stress.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.6",
     "@osmix/core": "workspace:*",
     "@osmix/shared": "workspace:*",
     "@osmix/shortbread": "workspace:*",
     "@osmix/types": "workspace:*",
     "@versatiles/style": "^5.13.1",
     "comlink": "^4.4.2",
-    "hono": "^4.13.8",
+    "hono": "^4.13.16",
     "maplibre-gl": "catalog:",
     "osmix": "workspace:*"
   },
