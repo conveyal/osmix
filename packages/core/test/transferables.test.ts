@@ -70,3 +70,49 @@ describe("StringTable transferables", () => {
     expect(table.add("ref")).toBe(2);
   });
 });
+
+describe("StringTable rebuilt from transferables", () => {
+  function transferredTable() {
+    const table = new StringTable();
+    table.add("highway");
+    table.add("name");
+    table.buildIndex();
+    return new StringTable(table.transferables());
+  }
+
+  it("returns the existing index when adding a string it already holds", () => {
+    const copy = transferredTable();
+
+    expect(copy.add("highway")).toBe(0);
+    expect(copy.length).toBe(2);
+    expect(copy.find("highway")).toBe(0);
+  });
+
+  it("reuses existing strings when decoding a block string table", () => {
+    const copy = transferredTable();
+    const encoder = new TextEncoder();
+
+    const map = copy.createBlockIndexMap([encoder.encode("name"), encoder.encode("ref")]);
+
+    expect([...map]).toEqual([1, 2]);
+    expect(copy.length).toBe(3);
+  });
+
+  it("finds strings after buildIndex on the copy", () => {
+    const copy = transferredTable();
+    copy.buildIndex();
+
+    expect(copy.find("name")).toBe(1);
+  });
+
+  it("keeps tag search working after buildIndexes on a copied Osm", () => {
+    const osm = new Osm({ id: "source" });
+    osm.nodes.addNode({ id: 1, lon: 1, lat: 1, tags: { highway: "primary" } });
+    osm.buildIndexes();
+    const copy = new Osm(osm.transferables());
+
+    copy.buildIndexes();
+
+    expect(copy.nodes.search("highway").map((node) => node.id)).toEqual([1]);
+  });
+});
