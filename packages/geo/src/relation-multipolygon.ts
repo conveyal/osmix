@@ -36,115 +36,106 @@ export function getWayMembersByRole(relation: OsmRelation): {
 }
 
 /**
- * Connect ways that share endpoints to form a continuous ring.
- * Returns an array of rings (each ring is an array of way IDs in order).
+ * Ways that ring assembly may add to chains, per member way, across all its backtracking. Bounds
+ * the search on broken relations with many junctions; a ring not found within it is dropped.
+ */
+const RING_SEARCH_STEPS_PER_WAY = 64;
+
+/**
+ * Connect ways that share endpoints to form closed rings.
+ * Returns an array of rings (each ring is an array of ways in order, reversed where needed).
  *
  * This function handles:
  * - Ways that are reversed (end matches end, or start matches start).
  * - Closed ways (single ways that form a ring).
  * - Disconnected chains (multiple independent rings).
+ * - Rings that touch at a node: each ring is simple, and closes at its first repeated node.
+ * - Broken relations: open ways that dangle off a ring are skipped, and a ring is assembled by
+ *   backtracking past junctions instead of following the first way that connects.
+ *
+ * Ways that are not part of any closed ring are dropped.
  */
 export function connectWaysToRings(wayMembers: OsmWay[]): OsmWay[][] {
-  if (wayMembers.length === 0) return [];
-
-  const rings: OsmWay[][] = [];
-  const used = new Set<number>();
-  const wayMap = new Map<number, OsmWay>();
-
-  // Build map of way ID to member
-  for (const member of wayMembers) {
-    wayMap.set(member.id, member);
+  for (const way of wayMembers) {
+    if (way.refs.length < 2) throw Error("Way has less than 2 refs");
   }
 
-  // Helper to reverse a way's refs
-  const reverseWay = (way: OsmWay): OsmWay => ({
-    ...way,
-    refs: [...way.refs].reverse(),
-  });
+  const first = (way: OsmWay) => way.refs[0]!;
+  const last = (way: OsmWay) => way.refs[way.refs.length - 1]!;
+  const isClosed = (way: OsmWay) => first(way) === last(way);
+  const reverseWay = (way: OsmWay): OsmWay => ({ ...way, refs: [...way.refs].reverse() });
 
-  // Build rings by connecting ways
+  // Open ways by endpoint node. Ways with an endpoint no other open way shares cannot be on a
+  // ring: remove them, and repeat, so dangling chains never send the search down a dead end.
+  const byEndpoint = new Map<number, OsmWay[]>();
+  const openWays = wayMembers.filter((way) => !isClosed(way));
+  for (const way of openWays) {
+    for (const node of [first(way), last(way)]) {
+      const ways = byEndpoint.get(node);
+      if (ways) ways.push(way);
+      else byEndpoint.set(node, [way]);
+    }
+  }
+  const removed = new Set<number>();
+  const dangling = [...byEndpoint.keys()].filter((node) => byEndpoint.get(node)!.length === 1);
+  while (dangling.length > 0) {
+    const node = dangling.pop()!;
+    const way = byEndpoint.get(node)?.find((candidate) => !removed.has(candidate.id));
+    if (!way) continue;
+    removed.add(way.id);
+    const other = first(way) === node ? last(way) : first(way);
+    const remaining = byEndpoint.get(other)!.filter((candidate) => !removed.has(candidate.id));
+    if (remaining.length === 1) dangling.push(other);
+  }
+
+  const rings: OsmWay[][] = [];
+  const used = new Set<number>(removed);
+  let steps = RING_SEARCH_STEPS_PER_WAY * wayMembers.length;
+
+  /** Depth-first search for a simple ring that starts with `startWay`. */
+  const findRing = (startWay: OsmWay): OsmWay[] | null => {
+    const target = first(startWay);
+    const chain = [startWay];
+    const visited = new Set<number>([target, last(startWay)]);
+    const frames = [{ end: last(startWay), next: 0 }];
+    while (frames.length > 0) {
+      const frame = frames[frames.length - 1]!;
+      const candidates = byEndpoint.get(frame.end) ?? [];
+      if (frame.next >= candidates.length) {
+        frames.pop();
+        if (frames.length === 0) break;
+        const way = chain.pop()!;
+        used.delete(way.id);
+        visited.delete(last(way));
+        continue;
+      }
+      const candidate = candidates[frame.next++]!;
+      if (used.has(candidate.id)) continue;
+      const oriented = first(candidate) === frame.end ? candidate : reverseWay(candidate);
+      const end = last(oriented);
+      if (end !== target && visited.has(end)) continue;
+      if (steps-- <= 0) break;
+      chain.push(oriented);
+      used.add(candidate.id);
+      if (end === target) return chain;
+      visited.add(end);
+      frames.push({ end, next: 0 });
+    }
+    for (const way of chain) used.delete(way.id);
+    return null;
+  };
+
   for (const startWay of wayMembers) {
     if (used.has(startWay.id)) continue;
-    if (startWay.refs.length < 2) throw Error("Way has less than 2 refs");
-
-    const ring: OsmWay[] = [startWay];
+    // A closed way is a ring on its own; it is never joined to another chain.
+    if (isClosed(startWay)) {
+      used.add(startWay.id);
+      rings.push([startWay]);
+      continue;
+    }
     used.add(startWay.id);
-
-    let currentStart = startWay.refs[0]!;
-    let currentEnd = startWay.refs[startWay.refs.length - 1]!;
-
-    // Try to extend the ring forward
-    while (true) {
-      let found = false;
-      for (const nextWay of wayMembers) {
-        if (used.has(nextWay.id)) continue;
-        if (nextWay.refs.length < 2) throw Error("Way has less than 2 refs");
-        const nextStart = nextWay.refs[0]!;
-        const nextEnd = nextWay.refs[nextWay.refs.length - 1]!;
-
-        // Check if next way connects to current end
-        if (currentEnd === nextStart) {
-          ring.push(nextWay);
-          used.add(nextWay.id);
-          currentEnd = nextEnd;
-          found = true;
-          break;
-        }
-        if (currentEnd === nextEnd) {
-          // Need to reverse next way
-          ring.push(reverseWay(nextWay));
-          used.add(nextWay.id);
-          currentEnd = nextStart;
-          found = true;
-          break;
-        }
-      }
-
-      if (!found) break;
-    }
-
-    // Try to extend the ring backward
-    currentStart = startWay.refs[0]!;
-    currentEnd = startWay.refs[startWay.refs.length - 1]!;
-
-    while (true) {
-      let found = false;
-      for (const nextWay of wayMembers) {
-        if (used.has(nextWay.id)) continue;
-        if (nextWay.refs.length < 2) throw Error("Way has less than 2 refs");
-
-        const nextStart = nextWay.refs[0]!;
-        const nextEnd = nextWay.refs[nextWay.refs.length - 1]!;
-
-        // Check if next way connects to current start
-        if (currentStart === nextEnd) {
-          ring.unshift(nextWay);
-          used.add(nextWay.id);
-          currentStart = nextStart;
-          found = true;
-          break;
-        }
-        if (currentStart === nextStart) {
-          // Need to reverse next way
-          ring.unshift(reverseWay(nextWay));
-          used.add(nextWay.id);
-          currentStart = nextEnd;
-          found = true;
-          break;
-        }
-      }
-
-      if (!found) break;
-    }
-
-    // Only add ring if it's closed (first and last node are the same)
-    if (ring.length > 0) {
-      const firstWay = ring[0];
-      const lastWay = ring[ring.length - 1];
-      if (firstWay?.refs[0] === lastWay?.refs[lastWay.refs.length - 1]) {
-        rings.push(ring);
-      }
-    }
+    const ring = findRing(startWay);
+    if (ring) rings.push(ring);
   }
 
   return rings;
@@ -158,9 +149,8 @@ export function connectWaysToRings(wayMembers: OsmWay[]): OsmWay[][] {
  * https://wiki.openstreetmap.org/wiki/Relation:multipolygon
  *
  * This implementation connects way members into closed rings, and then groups them
- * into polygons. Currently, it associates all inner rings with every outer ring
- * found in the relation, which is a simplification. A robust implementation would
- * use point-in-polygon checks to strictly nest holes inside their parent outer ring.
+ * into polygons. Each inner ring goes to the smallest outer ring that contains it. An inner
+ * ring that no outer ring contains is invalid data; it is kept on every outer ring, as before.
  */
 export function buildRelationRings(
   relation: OsmRelation,
@@ -195,27 +185,54 @@ export function buildRelationRings(
   };
 
   // Convert way rings to coordinate rings
-  const coordinateRings: LonLat[][][] = [];
+  const coordinateRings: LonLat[][][] = outerRings
+    .map(wayRingToCoords)
+    .filter((coords) => coords.length >= 3)
+    .map((coords) => [coords]);
+  const outerAreas = coordinateRings.map(([coords]) => Math.abs(ringArea(coords!)));
 
-  for (const outerRing of outerRings) {
-    const outerCoordinates: LonLat[] = wayRingToCoords(outerRing);
-
-    if (outerCoordinates.length >= 3) {
-      // Find inner rings that belong to this outer ring
-      const innerCoordinates: LonLat[][] = [];
-      for (const innerRing of innerRings) {
-        const innerCoords: LonLat[] = wayRingToCoords(innerRing);
-
-        if (innerCoords.length >= 3) {
-          // TODO: do proper point-in-polygon test with https://github.com/rowanwins/point-in-polygon-hao
-          innerCoordinates.push(innerCoords);
-        }
-      }
-
-      // Create polygon: [outer ring, ...inner rings]
-      coordinateRings.push([outerCoordinates, ...innerCoordinates]);
+  for (const innerRing of innerRings) {
+    const innerCoords = wayRingToCoords(innerRing);
+    if (innerCoords.length < 3) continue;
+    let owner = -1;
+    for (let i = 0; i < coordinateRings.length; i++) {
+      if (owner !== -1 && outerAreas[i]! >= outerAreas[owner]!) continue;
+      if (ringInsideRing(innerCoords, coordinateRings[i]![0]!)) owner = i;
     }
+    if (owner !== -1) coordinateRings[owner]!.push(innerCoords);
+    else for (const polygon of coordinateRings) polygon.push(innerCoords);
   }
 
   return coordinateRings;
+}
+
+/** Twice the signed area of a closed ring (shoelace formula). */
+function ringArea(ring: LonLat[]): number {
+  let area = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    area += (ring[j]![0] - ring[i]![0]) * (ring[j]![1] + ring[i]![1]);
+  }
+  return area;
+}
+
+/** Whether `point` is strictly inside the closed `ring` (ray casting; edges are undefined). */
+function pointInRing(point: LonLat, ring: LonLat[]): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether `inner` lies inside `outer`. Rings may touch at shared vertices, so the test uses the
+ * first vertex of `inner` that is not a vertex of `outer`.
+ */
+function ringInsideRing(inner: LonLat[], outer: LonLat[]): boolean {
+  const outerVertices = new Set(outer.map(([x, y]) => `${x},${y}`));
+  const probe = inner.find(([x, y]) => !outerVertices.has(`${x},${y}`));
+  return probe ? pointInRing(probe, outer) : true;
 }

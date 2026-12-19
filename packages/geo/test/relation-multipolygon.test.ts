@@ -99,9 +99,131 @@ describe("relation-multipolygon", () => {
       // Only the closed ring should be included
       expect(rings.length).toBeGreaterThanOrEqual(1);
     });
+
+    // Regressions found by a TLA-ts model of connectWaysToRings.
+    const ids = (rings: OsmWay[][]) => rings.map((ring) => ring.map((way) => way.id));
+
+    it("keeps a closed way when an open way touches it", () => {
+      const closed: OsmWay = { id: 1, refs: [1, 2, 3, 1] };
+      const open: OsmWay = { id: 3, refs: [1, 2] };
+
+      expect(ids(connectWaysToRings([closed, open]))).toEqual([[1]]);
+      expect(ids(connectWaysToRings([open, closed]))).toEqual([[1]]);
+    });
+
+    it("keeps rings that touch at a node apart", () => {
+      const a: OsmWay = { id: 1, refs: [1, 2, 3, 1] };
+      const b: OsmWay = { id: 2, refs: [1, 4, 5, 1] };
+      const c: OsmWay = { id: 3, refs: [2, 6] };
+      const d: OsmWay = { id: 4, refs: [6, 2] };
+
+      expect(ids(connectWaysToRings([a, b]))).toEqual([[1], [2]]);
+      expect(
+        ids(connectWaysToRings([{ id: 5, refs: [1, 2] }, { id: 6, refs: [2, 1] }, c, d])),
+      ).toEqual([
+        [5, 6],
+        [3, 4],
+      ]);
+    });
+
+    it("assembles a ring past an open way that branches off it", () => {
+      const a: OsmWay = { id: 3, refs: [1, 2] };
+      const branch: OsmWay = { id: 7, refs: [2, 9] };
+      const b: OsmWay = { id: 4, refs: [2, 1] };
+
+      expect(ids(connectWaysToRings([a, branch, b]))).toEqual([[3, 4]]);
+      expect(ids(connectWaysToRings([branch, a, b]))).toEqual([[3, 4]]);
+    });
+
+    it("backtracks past a junction that leads to a dead end", () => {
+      // 1-2, then 2-3 and 2-4 both connect; only 2-4 leads back to 1. 3-5 and 5-3 form a loop
+      // that is not a ring through node 1, so pruning dangling ways alone does not remove 2-3.
+      const ways: OsmWay[] = [
+        { id: 1, refs: [1, 2] },
+        { id: 2, refs: [2, 3] },
+        { id: 3, refs: [3, 5] },
+        { id: 4, refs: [5, 3] },
+        { id: 5, refs: [2, 4] },
+        { id: 6, refs: [4, 1] },
+      ];
+
+      expect(ids(connectWaysToRings(ways))).toEqual([
+        [1, 5, 6],
+        [3, 4],
+      ]);
+    });
+
+    it("connects a large ring in shuffled member order", () => {
+      const n = 5000;
+      const ways: OsmWay[] = Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        refs: [i, (i + 1) % n],
+      }));
+      ways.reverse();
+
+      const rings = connectWaysToRings(ways);
+
+      expect(rings).toHaveLength(1);
+      expect(rings[0]).toHaveLength(n);
+    });
   });
 
   describe("buildRelationRings", () => {
+    // Corners of a square; `buildSquares` turns each into a closed way of four nodes.
+    const square = (x0: number, y0: number, size: number): [number, number][] => [
+      [x0, y0],
+      [x0 + size, y0],
+      [x0 + size, y0 + size],
+      [x0, y0 + size],
+    ];
+    const buildSquares = (rings: { role: "outer" | "inner"; corners: [number, number][] }[]) => {
+      const coords = new Map<number, [number, number]>();
+      const ways = new Map<number, OsmWay>();
+      const members = rings.map(({ role, corners }, i) => {
+        const base = i * 10 + 1;
+        corners.forEach((corner, j) => coords.set(base + j, corner));
+        ways.set(i + 1, { id: i + 1, refs: [base, base + 1, base + 2, base + 3, base] });
+        return { type: "way" as const, ref: i + 1, role };
+      });
+      return buildRelationRings(
+        { id: 1, tags: { type: "multipolygon" }, members },
+        (id) => ways.get(id) ?? null,
+        (id) => coords.get(id),
+      );
+    };
+
+    it("puts each inner ring in the outer ring that contains it", () => {
+      const polygons = buildSquares([
+        { role: "outer", corners: square(0, 0, 10) },
+        { role: "outer", corners: square(20, 0, 10) },
+        { role: "inner", corners: square(22, 2, 2) },
+      ]);
+
+      expect(polygons.map((polygon) => polygon.length)).toEqual([1, 2]);
+      expect(polygons[1]![1]![0]).toEqual([22, 2]);
+    });
+
+    it("puts a hole in the smallest outer ring that contains it", () => {
+      // An island (outer) inside a lake (inner of the big outer), with its own pond (inner).
+      const polygons = buildSquares([
+        { role: "outer", corners: square(0, 0, 100) },
+        { role: "inner", corners: square(10, 10, 80) },
+        { role: "outer", corners: square(20, 20, 60) },
+        { role: "inner", corners: square(40, 40, 10) },
+      ]);
+
+      expect(polygons.map((polygon) => polygon.map((ring) => ring[0]))).toEqual([
+        [
+          [0, 0],
+          [10, 10],
+        ],
+        [
+          [20, 20],
+          [40, 40],
+        ],
+      ]);
+    });
+
     it("builds simple multipolygon with outer ring only", () => {
       const relation: OsmRelation = {
         id: 1,
