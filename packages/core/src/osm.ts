@@ -272,9 +272,14 @@ export class Osm {
    *
    * @param other - The other Osm instance to compare with.
    * @returns True if both datasets have identical content.
+   * @throws If either dataset has no content hash yet: call `buildIndexes()` first. Unbuilt
+   * datasets all share an empty hash, so comparing them would report different content as equal.
    */
   isEqual(other: Osm | null | undefined): boolean {
     if (!other) return false;
+    if (this._contentHash === "" || other._contentHash === "") {
+      throw Error("Osm.isEqual requires built datasets: call buildIndexes() first.");
+    }
     return this._contentHash === other._contentHash;
   }
 

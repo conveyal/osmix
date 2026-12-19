@@ -180,6 +180,15 @@ export class ResizeableTypedArray<TA extends TypedArray> {
     return this.items === this.view.length ? this.view : (this.view.subarray(0, this.items) as TA);
   }
 
+  /**
+   * A buffer that holds exactly the stored items, for transfer: `from()` counts every element
+   * of a buffer as an item. Compacts first when the buffer has spare capacity.
+   */
+  exactBuffer(): BufferType {
+    if (this.buffer.byteLength !== this.items * this.ArrayType.BYTES_PER_ELEMENT) this.compact();
+    return this.buffer;
+  }
+
   /** The underlying buffer, including any spare capacity. */
   get buffer(): BufferType {
     return this.view.buffer as BufferType;

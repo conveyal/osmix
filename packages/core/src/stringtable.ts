@@ -50,8 +50,11 @@ export default class StringTable {
   /** Forward lookup: string → index (populated during add) */
   private stringToIndex = new Map<string, number>();
 
-  /** Whether the reverse index has been built (lazy after transfer) */
-  private reverseIndexBuilt = false;
+  /**
+   * Whether `stringToIndex` holds every string in the table. A new table starts complete; a
+   * table rebuilt from transferables fills it lazily on the first `add` or `find`.
+   */
+  private reverseIndexBuilt: boolean;
 
   // ─── Retrieval Cache (index → string) ──────────────────────────────────────
   /** Cache of decoded strings to avoid repeated UTF-8 decoding */
@@ -64,16 +67,19 @@ export default class StringTable {
     this.bytes = opts?.bytes ? RTA.from(Uint8Array, opts.bytes) : new RTA(Uint8Array);
     this.start = opts?.start ? RTA.from(Uint32Array, opts.start) : new RTA(Uint32Array);
     this.count = opts?.count ? RTA.from(Uint16Array, opts.count) : new RTA(Uint16Array);
+    this.reverseIndexBuilt = this.length === 0;
   }
 
   /**
    * Get transferable objects for passing to another thread.
+   *
+   * Compacts any column that has spare capacity, so the receiver sees exactly the stored strings.
    */
   transferables(): StringTableTransferables {
     return {
-      bytes: this.bytes.array.buffer,
-      start: this.start.array.buffer,
-      count: this.count.array.buffer,
+      bytes: this.bytes.exactBuffer(),
+      start: this.start.exactBuffer(),
+      count: this.count.exactBuffer(),
     };
   }
 
@@ -81,6 +87,7 @@ export default class StringTable {
    * Add a string to the table and return its index.
    */
   add(str: string): number {
+    this.ensureReverseIndex();
     const existingIndex = this.stringToIndex.get(str);
     if (existingIndex !== undefined) return existingIndex;
     const startIndex = this.start.length;
@@ -109,6 +116,7 @@ export default class StringTable {
    * Return a mapping of block index -> string table index
    */
   createBlockIndexMap(blockStringtable: OsmPbfStringTable) {
+    this.ensureReverseIndex();
     const index = new Uint32Array(blockStringtable.length);
     for (let i = 0; i < blockStringtable.length; i++) {
       const bytesString = blockStringtable[i];
@@ -158,14 +166,12 @@ export default class StringTable {
   /**
    * Finalize the string table by compacting internal arrays.
    *
-   * This releases unused buffer capacity and marks the reverse index as built
-   * (since all strings were added before this call).
+   * This releases unused buffer capacity. The string → index lookup is unchanged.
    */
   buildIndex() {
     this.bytes.compact();
     this.start.compact();
     this.count.compact();
-    this.reverseIndexBuilt = true;
   }
 
   /**
@@ -187,7 +193,8 @@ export default class StringTable {
     if (this.reverseIndexBuilt) return;
     // Decode all strings and populate the forward lookup map
     for (let i = 0; i < this.length; i++) {
-      this.stringToIndex.set(this.get(i), i);
+      const str = this.get(i);
+      if (!this.stringToIndex.has(str)) this.stringToIndex.set(str, i);
     }
     this.reverseIndexBuilt = true;
   }
@@ -196,8 +203,6 @@ export default class StringTable {
    * Find the index of a string.
    */
   find(str: string): number {
-    const existing = this.stringToIndex.get(str);
-    if (existing !== undefined) return existing;
     this.ensureReverseIndex();
     return this.stringToIndex.get(str) ?? -1;
   }

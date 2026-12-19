@@ -112,6 +112,7 @@ export class Ways extends Entities<OsmWay> {
    */
   addWay(way: OsmWay) {
     this.assertRefCapacity(way.id, way.refs.length);
+    this.assertRefMode();
     const wayIndex = this.addEntity(way.id, way.tags ?? {});
     this.refStart.push(this.refLength);
     this.refCount.push(way.refs.length);
@@ -156,6 +157,7 @@ export class Ways extends Entities<OsmWay> {
 
       const addedRefs = filteredWay?.refs ?? refs;
       this.assertRefCapacity(way.id, addedRefs.length);
+      this.assertRefMode(nodeIdToIndex);
       this.addEntity(way.id, tagKeys, tagValues);
       this.refStart.push(this.refLength);
       this.refCount.push(addedRefs.length);
@@ -524,22 +526,34 @@ export class Ways extends Entities<OsmWay> {
     return this.pendingRefIds?.length ?? this.refs.length;
   }
 
-  /** Append OSM node IDs, optionally resolving them directly to node indexes. */
-  private appendRefIds(refIds: number[], nodeIdToIndex?: (nodeId: number) => number) {
+  /**
+   * Reject a way whose references cannot join the existing ones: pending OSM node IDs and
+   * directly indexed references cannot mix. Runs before any column changes, so a rejected way
+   * leaves no partial entity behind.
+   */
+  private assertRefMode(nodeIdToIndex?: (nodeId: number) => number) {
     if (nodeIdToIndex) {
       if ((this.pendingRefIds?.length ?? 0) > 0) {
         throw Error("Cannot mix unresolved and directly indexed way references.");
-      }
-      this.pendingRefIds = null;
-      for (const refId of refIds) {
-        this.setIndexedRef(this.refs.length, refId, nodeIdToIndex(refId));
       }
       return;
     }
     if (!this.pendingRefIds) {
       throw Error("Directly indexed way references require a node ID resolver.");
     }
-    this.pendingRefIds.pushMany(refIds);
+  }
+
+  /** Append OSM node IDs, optionally resolving them directly to node indexes. */
+  private appendRefIds(refIds: number[], nodeIdToIndex?: (nodeId: number) => number) {
+    this.assertRefMode(nodeIdToIndex);
+    if (nodeIdToIndex) {
+      this.pendingRefIds = null;
+      for (const refId of refIds) {
+        this.setIndexedRef(this.refs.length, refId, nodeIdToIndex(refId));
+      }
+      return;
+    }
+    this.pendingRefIds?.pushMany(refIds);
   }
 
   /** Store one resolved or losslessly preserved missing reference. */
