@@ -158,10 +158,12 @@ function readHeaderBBoxField(tag: number, obj: OsmPbfHeaderBBox, pbf: PbfReader)
  * Serializes a header bounding box, converting degrees back to nanodegrees.
  */
 function writeHeaderBBox(obj: OsmPbfHeaderBBox, pbf: PbfWriter) {
-  if (obj.left) pbf.writeSVarintField(1, obj.left * 1e9);
-  if (obj.right) pbf.writeSVarintField(2, obj.right * 1e9);
-  if (obj.top) pbf.writeSVarintField(3, obj.top * 1e9);
-  if (obj.bottom) pbf.writeSVarintField(4, obj.bottom * 1e9);
+  // Round to whole nanodegrees: degrees * 1e9 is often a hair off an integer, and zigzag
+  // encoding a fraction flips the sign of the value read back.
+  if (obj.left) pbf.writeSVarintField(1, Math.round(obj.left * 1e9));
+  if (obj.right) pbf.writeSVarintField(2, Math.round(obj.right * 1e9));
+  if (obj.top) pbf.writeSVarintField(3, Math.round(obj.top * 1e9));
+  if (obj.bottom) pbf.writeSVarintField(4, Math.round(obj.bottom * 1e9));
 }
 
 /**
@@ -204,11 +206,13 @@ export function writePrimitiveBlock(obj: OsmPbfBlock, pbf: PbfWriter) {
       pbf.writeMessage(2, writePrimitiveGroup, item);
     }
   }
+  // The reader stores these as floats (1e9 / granularity, nanodegrees * 1e-9). Round them back
+  // to the file's integers: the varint writer truncates, so 30.999… would be written as 30.
   if (obj.granularity != null && obj.granularity !== 1e7) {
-    pbf.writeVarintField(17, 1e9 / obj.granularity);
+    pbf.writeVarintField(17, Math.round(1e9 / obj.granularity));
   }
-  if (obj.lat_offset) pbf.writeVarintField(19, obj.lat_offset / 1e-9);
-  if (obj.lon_offset) pbf.writeVarintField(20, obj.lon_offset / 1e-9);
+  if (obj.lat_offset) pbf.writeVarintField(19, Math.round(obj.lat_offset / 1e-9));
+  if (obj.lon_offset) pbf.writeVarintField(20, Math.round(obj.lon_offset / 1e-9));
   if (obj.date_granularity != null && obj.date_granularity !== 1000) {
     pbf.writeVarintField(18, obj.date_granularity);
   }
@@ -297,7 +301,8 @@ function writeInfo(obj: OsmPbfInfo, pbf: PbfWriter) {
   if (obj.changeset) pbf.writeVarintField(3, obj.changeset);
   if (obj.uid) pbf.writeVarintField(4, obj.uid);
   if (obj.user_sid) pbf.writeVarintField(5, obj.user_sid);
-  if (obj.visible) pbf.writeBooleanField(6, obj.visible);
+  // A missing visible field reads as true, so false must be written to survive.
+  if (obj.visible != null) pbf.writeBooleanField(6, obj.visible);
 }
 
 /**

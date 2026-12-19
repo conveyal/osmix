@@ -47,7 +47,9 @@ export function createOsmPbfBlobFrameGenerator() {
         bytesNeeded = headerSize;
         state = "header";
       } else if (state === "header") {
-        blobHeader = readBlobHeader(pbf, pbf.pos + bytesNeeded);
+        const end = pbf.pos + bytesNeeded;
+        blobHeader = readBlobHeader(pbf, end);
+        if (pbf.pos !== end) throw invalidFrame("BlobHeader fields overrun the header length");
         if (blobHeader.datasize === 0) throw invalidFrame("blob size is zero");
         if (blobHeader.datasize > MAX_BLOB_SIZE_BYTES) {
           throw invalidFrame(`blob size exceeds ${MAX_BLOB_SIZE_BYTES} bytes`);
@@ -56,7 +58,9 @@ export function createOsmPbfBlobFrameGenerator() {
         state = "blob";
       } else {
         if (blobHeader == null) throw Error("Blob header has not been read");
-        const blob = readBlob(pbf, pbf.pos + bytesNeeded);
+        const end = pbf.pos + bytesNeeded;
+        const blob = readBlob(pbf, end);
+        if (pbf.pos !== end) throw invalidFrame("Blob fields overrun the BlobHeader datasize");
         if (blob.zlib_data === undefined || blob.zlib_data.length === 0) {
           throw Error("Blob has no zlib data. Format is unsupported.");
         }

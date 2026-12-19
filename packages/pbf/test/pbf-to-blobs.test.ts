@@ -138,6 +138,37 @@ describe("createOsmPbfBlobGenerator", () => {
     ).toThrow(/raw size is zero/);
   });
 
+  /** One frame whose header length and BlobHeader datasize are each `short` bytes too small. */
+  const misframed = ({ headerShort = 0, blobShort = 0 }) => {
+    const blobPbf = new PbfWriter();
+    writeBlob({ raw_size: 4, zlib_data: Uint8Array.of(1, 1, 1, 1) }, blobPbf);
+    const blob = blobPbf.finish();
+    const blobHeaderPbf = new PbfWriter();
+    writeBlobHeader({ type: "OSMData", datasize: blob.length - blobShort }, blobHeaderPbf);
+    const blobHeader = blobHeaderPbf.finish();
+    return concatUint8(uint32BE(blobHeader.length - headerShort), blobHeader, blob);
+  };
+  const parseFrames = (chunks: Uint8Array[]) => {
+    const parser = createOsmPbfBlobFrameGenerator();
+    const frames = chunks.flatMap((chunk) => [...parser.nextChunk(chunk)]);
+    parser.finish();
+    return frames;
+  };
+
+  it("rejects a blob that runs past its declared datasize", () => {
+    const bytes = misframed({ blobShort: 3 });
+    expect(() => parseFrames([bytes])).toThrow(/overrun the BlobHeader datasize/);
+    // Split inside the overrun: no truncated blob is yielded before the failure.
+    const split = bytes.length - 2;
+    expect(() => parseFrames([bytes.slice(0, split), bytes.slice(split)])).toThrow(
+      /overrun the BlobHeader datasize/,
+    );
+  });
+
+  it("rejects a BlobHeader that runs past its declared length", () => {
+    expect(() => parseFrames([misframed({ headerShort: 1 })])).toThrow(/overrun the header length/);
+  });
+
   it("rejects incomplete framing at finish", async () => {
     const { fileBytes } = await createSamplePbfFileBytes();
     for (const cut of [1, 2, 3, 4, 5]) {
