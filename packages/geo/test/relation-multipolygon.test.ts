@@ -169,6 +169,61 @@ describe("relation-multipolygon", () => {
   });
 
   describe("buildRelationRings", () => {
+    // Corners of a square; `buildSquares` turns each into a closed way of four nodes.
+    const square = (x0: number, y0: number, size: number): [number, number][] => [
+      [x0, y0],
+      [x0 + size, y0],
+      [x0 + size, y0 + size],
+      [x0, y0 + size],
+    ];
+    const buildSquares = (rings: { role: "outer" | "inner"; corners: [number, number][] }[]) => {
+      const coords = new Map<number, [number, number]>();
+      const ways = new Map<number, OsmWay>();
+      const members = rings.map(({ role, corners }, i) => {
+        const base = i * 10 + 1;
+        corners.forEach((corner, j) => coords.set(base + j, corner));
+        ways.set(i + 1, { id: i + 1, refs: [base, base + 1, base + 2, base + 3, base] });
+        return { type: "way" as const, ref: i + 1, role };
+      });
+      return buildRelationRings(
+        { id: 1, tags: { type: "multipolygon" }, members },
+        (id) => ways.get(id) ?? null,
+        (id) => coords.get(id),
+      );
+    };
+
+    it("puts each inner ring in the outer ring that contains it", () => {
+      const polygons = buildSquares([
+        { role: "outer", corners: square(0, 0, 10) },
+        { role: "outer", corners: square(20, 0, 10) },
+        { role: "inner", corners: square(22, 2, 2) },
+      ]);
+
+      expect(polygons.map((polygon) => polygon.length)).toEqual([1, 2]);
+      expect(polygons[1]![1]![0]).toEqual([22, 2]);
+    });
+
+    it("puts a hole in the smallest outer ring that contains it", () => {
+      // An island (outer) inside a lake (inner of the big outer), with its own pond (inner).
+      const polygons = buildSquares([
+        { role: "outer", corners: square(0, 0, 100) },
+        { role: "inner", corners: square(10, 10, 80) },
+        { role: "outer", corners: square(20, 20, 60) },
+        { role: "inner", corners: square(40, 40, 10) },
+      ]);
+
+      expect(polygons.map((polygon) => polygon.map((ring) => ring[0]))).toEqual([
+        [
+          [0, 0],
+          [10, 10],
+        ],
+        [
+          [20, 20],
+          [40, 40],
+        ],
+      ]);
+    });
+
     it("builds simple multipolygon with outer ring only", () => {
       const relation: OsmRelation = {
         id: 1,

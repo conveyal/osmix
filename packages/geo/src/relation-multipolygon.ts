@@ -149,9 +149,8 @@ export function connectWaysToRings(wayMembers: OsmWay[]): OsmWay[][] {
  * https://wiki.openstreetmap.org/wiki/Relation:multipolygon
  *
  * This implementation connects way members into closed rings, and then groups them
- * into polygons. Currently, it associates all inner rings with every outer ring
- * found in the relation, which is a simplification. A robust implementation would
- * use point-in-polygon checks to strictly nest holes inside their parent outer ring.
+ * into polygons. Each inner ring goes to the smallest outer ring that contains it. An inner
+ * ring that no outer ring contains is invalid data; it is kept on every outer ring, as before.
  */
 export function buildRelationRings(
   relation: OsmRelation,
@@ -186,27 +185,54 @@ export function buildRelationRings(
   };
 
   // Convert way rings to coordinate rings
-  const coordinateRings: LonLat[][][] = [];
+  const coordinateRings: LonLat[][][] = outerRings
+    .map(wayRingToCoords)
+    .filter((coords) => coords.length >= 3)
+    .map((coords) => [coords]);
+  const outerAreas = coordinateRings.map(([coords]) => Math.abs(ringArea(coords!)));
 
-  for (const outerRing of outerRings) {
-    const outerCoordinates: LonLat[] = wayRingToCoords(outerRing);
-
-    if (outerCoordinates.length >= 3) {
-      // Find inner rings that belong to this outer ring
-      const innerCoordinates: LonLat[][] = [];
-      for (const innerRing of innerRings) {
-        const innerCoords: LonLat[] = wayRingToCoords(innerRing);
-
-        if (innerCoords.length >= 3) {
-          // TODO: do proper point-in-polygon test with https://github.com/rowanwins/point-in-polygon-hao
-          innerCoordinates.push(innerCoords);
-        }
-      }
-
-      // Create polygon: [outer ring, ...inner rings]
-      coordinateRings.push([outerCoordinates, ...innerCoordinates]);
+  for (const innerRing of innerRings) {
+    const innerCoords = wayRingToCoords(innerRing);
+    if (innerCoords.length < 3) continue;
+    let owner = -1;
+    for (let i = 0; i < coordinateRings.length; i++) {
+      if (owner !== -1 && outerAreas[i]! >= outerAreas[owner]!) continue;
+      if (ringInsideRing(innerCoords, coordinateRings[i]![0]!)) owner = i;
     }
+    if (owner !== -1) coordinateRings[owner]!.push(innerCoords);
+    else for (const polygon of coordinateRings) polygon.push(innerCoords);
   }
 
   return coordinateRings;
+}
+
+/** Twice the signed area of a closed ring (shoelace formula). */
+function ringArea(ring: LonLat[]): number {
+  let area = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    area += (ring[j]![0] - ring[i]![0]) * (ring[j]![1] + ring[i]![1]);
+  }
+  return area;
+}
+
+/** Whether `point` is strictly inside the closed `ring` (ray casting; edges are undefined). */
+function pointInRing(point: LonLat, ring: LonLat[]): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether `inner` lies inside `outer`. Rings may touch at shared vertices, so the test uses the
+ * first vertex of `inner` that is not a vertex of `outer`.
+ */
+function ringInsideRing(inner: LonLat[], outer: LonLat[]): boolean {
+  const outerVertices = new Set(outer.map(([x, y]) => `${x},${y}`));
+  const probe = inner.find(([x, y]) => !outerVertices.has(`${x},${y}`));
+  return probe ? pointInRing(probe, outer) : true;
 }
