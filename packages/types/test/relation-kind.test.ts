@@ -415,5 +415,26 @@ describe("relation-kind", () => {
       // Should not resolve nested relation when maxDepth is 0
       expect(resolved.nodes).not.toContain(100);
     });
+
+    // Regression found by a TLA-ts model: a relation that a sibling reached at the depth limit
+    // was skipped when it was also a direct member within the limit.
+    it("expands each relation at its shallowest depth, whatever the member order", () => {
+      const node = (ref: number) => ({ type: "node" as const, ref });
+      const child = (ref: number) => ({ type: "relation" as const, ref });
+      const relations = new Map<number, OsmRelation>([
+        [2, { id: 2, members: [node(20), child(3)] }],
+        [3, { id: 3, members: [node(30)] }],
+      ]);
+      const getRelation = (id: number) => relations.get(id) ?? null;
+
+      for (const members of [
+        [node(10), child(2), child(3)],
+        [node(10), child(3), child(2)],
+      ]) {
+        const resolved = resolveRelationMembers({ id: 1, members }, getRelation, 2);
+        expect(resolved.nodes.toSorted()).toEqual([10, 20, 30]);
+        expect(resolved.relations.toSorted()).toEqual([2, 3]);
+      }
+    });
   });
 });

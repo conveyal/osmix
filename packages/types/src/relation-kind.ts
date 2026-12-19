@@ -360,10 +360,15 @@ export function collectRelationPoints(
 /**
  * Resolve nested relation members, flattening the hierarchy with cycle detection.
  * Returns all nodes, ways, and relations that are members (directly or indirectly).
+ *
+ * Relations are expanded breadth-first, so each one is expanded at its shallowest depth: the
+ * result does not depend on member order. The root's members are depth 1; a relation found at
+ * depth `maxDepth` is listed, but its own members are not.
+ *
  * @param relation - The relation to resolve
  * @param getRelation - Function to get a relation by ID
- * @param maxDepth - Maximum recursion depth (default: 10)
- * @param visited - Set of relation IDs already visited (for cycle detection)
+ * @param maxDepth - Maximum depth (default: 10)
+ * @param visited - Set of relation IDs already expanded (for cycle detection)
  */
 export function resolveRelationMembers(
   relation: OsmRelation,
@@ -385,43 +390,25 @@ export function resolveRelationMembers(
   }
 
   visited.add(relation.id);
-
-  for (const member of relation.members) {
-    if (member.type === "node") {
-      if (!nodes.has(member.ref)) {
-        nodes.add(member.ref);
-      }
-    } else if (member.type === "way") {
-      if (!ways.has(member.ref)) {
-        ways.add(member.ref);
-      }
-    } else if (member.type === "relation") {
-      if (!relations.has(member.ref)) {
-        relations.add(member.ref);
-
-        // Recursively resolve nested relation
-        const nestedRelation = getRelation(member.ref);
-        if (nestedRelation) {
-          const nested = resolveRelationMembers(nestedRelation, getRelation, maxDepth - 1, visited);
-          // Merge nested results
-          for (const nodeId of nested.nodes) {
-            if (!nodes.has(nodeId)) {
-              nodes.add(nodeId);
-            }
-          }
-          for (const wayId of nested.ways) {
-            if (!ways.has(wayId)) {
-              ways.add(wayId);
-            }
-          }
-          for (const relId of nested.relations) {
-            if (!relations.has(relId)) {
-              relations.add(relId);
-            }
-          }
+  let level = [relation];
+  for (let depth = 0; depth < maxDepth && level.length > 0; depth++) {
+    const next: OsmRelation[] = [];
+    for (const current of level) {
+      for (const member of current.members) {
+        if (member.type === "node") {
+          nodes.add(member.ref);
+        } else if (member.type === "way") {
+          ways.add(member.ref);
+        } else if (member.type === "relation") {
+          relations.add(member.ref);
+          if (visited.has(member.ref)) continue;
+          visited.add(member.ref);
+          const nested = getRelation(member.ref);
+          if (nested) next.push(nested);
         }
       }
     }
+    level = next;
   }
 
   return {
