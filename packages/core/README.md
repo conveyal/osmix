@@ -119,6 +119,8 @@ const osm = new Osm(transferables);
 // Index is already built, ready for queries
 ```
 
+Call `buildIndexes()` before `transferables()`: transferring an unbuilt dataset throws, because the receiver treats the buffers as built indexes.
+
 `OsmTransferables` uses `transferVersion: 2` and `contentHashVersion: 2`. Version 2 is an intentional format break: version 1 transfers are rejected rather than upgraded in memory, and version 1/2 hash values are not interchangeable. Within version 2, hashes remain representation-independent because they use reconstructed OSM IDs, tags, references, and members rather than derived rank or spatial-index data.
 
 ### Compact storage layout
@@ -143,14 +145,15 @@ const osm = new Osm(transferables);
 
 ### Osm Methods
 
-| Method                  | Description                                            |
-| ----------------------- | ------------------------------------------------------ |
-| `buildIndexes()`        | Finalize ID, tag, and entity indexes after adding data |
-| `buildSpatialIndexes()` | Build spatial indexes for all entity types             |
-| `bbox()`                | Get bounding box of all entities                       |
-| `info()`                | Get summary info (id, bbox, header, stats)             |
-| `transferables()`       | Get serializable buffers for worker transfer           |
-| `isReady()`             | Check if all indexes are built                         |
+| Method                  | Description                                               |
+| ----------------------- | --------------------------------------------------------- |
+| `buildIndexes()`        | Finalize ID, tag, and entity indexes after adding data    |
+| `buildSpatialIndexes()` | Build spatial indexes for all entity types                |
+| `bbox()`                | Get bounding box of all entities                          |
+| `info()`                | Get summary info (id, bbox, header, stats)                |
+| `transferables()`       | Get serializable buffers for worker transfer (built only) |
+| `isReady()`             | Check if all indexes are built                            |
+| `isEqual(other)`        | Compare content hashes (both datasets must be built)      |
 
 ### Entity Collection Methods
 
