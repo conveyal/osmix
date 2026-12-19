@@ -158,10 +158,12 @@ function readHeaderBBoxField(tag: number, obj: OsmPbfHeaderBBox, pbf: PbfReader)
  * Serializes a header bounding box, converting degrees back to nanodegrees.
  */
 function writeHeaderBBox(obj: OsmPbfHeaderBBox, pbf: PbfWriter) {
-  if (obj.left) pbf.writeSVarintField(1, obj.left * 1e9);
-  if (obj.right) pbf.writeSVarintField(2, obj.right * 1e9);
-  if (obj.top) pbf.writeSVarintField(3, obj.top * 1e9);
-  if (obj.bottom) pbf.writeSVarintField(4, obj.bottom * 1e9);
+  // Round to whole nanodegrees: degrees * 1e9 is often a hair off an integer, and zigzag
+  // encoding a fraction flips the sign of the value read back.
+  if (obj.left) pbf.writeSVarintField(1, Math.round(obj.left * 1e9));
+  if (obj.right) pbf.writeSVarintField(2, Math.round(obj.right * 1e9));
+  if (obj.top) pbf.writeSVarintField(3, Math.round(obj.top * 1e9));
+  if (obj.bottom) pbf.writeSVarintField(4, Math.round(obj.bottom * 1e9));
 }
 
 /**
