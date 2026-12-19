@@ -88,35 +88,30 @@ const tile = await osm.getVectorTile([9372, 12535, 15]);
 console.log(tile.byteLength);
 ```
 
-`createRemote()` adapts to the runtime: cross-origin isolated browsers get a
-multi-worker pool sharing data via `SharedArrayBuffer`, other browsers get a
-fully supported single worker, and Node/test environments can opt into
-running on the calling thread with `inProcess: true`. See the
-[environment support matrix](packages/osmix/README.md#environment-support)
-for details, including the COOP/COEP headers required for multi-worker mode.
+`createRemote()` adapts to the runtime: cross-origin isolated browsers get a multi-worker pool sharing data via `SharedArrayBuffer`, other browsers get a fully supported single worker, and Node/test environments can opt into running on the calling thread with `inProcess: true`. See the [environment support matrix](packages/osmix/README.md#environment-support) for details, including the COOP/COEP headers required for multi-worker mode.
 
 ## Monorepo Structure
 
 See each package's README for full API and description.
 
-| Package                                              | Description                                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`osmix`](packages/osmix/README.md)                  | Main library packaging all tools into a unified API.                                   |
-| [`@osmix/core`](packages/core/README.md)             | In-memory data structures for storing entities, building indexes, and spatial queries. |
-| [`@osmix/pbf`](packages/pbf/README.md)               | Low-level PBF protobuf parsing and writing.                                            |
-| [`@osmix/json`](packages/json/README.md)             | Streaming transforms: PBF bytes ↔ typed JSON entities.                                 |
-| [`@osmix/load`](packages/load/README.md)             | Load PBF into `Osm` indexes, geographic extracts, and PBF export.                      |
-| [`@osmix/geojson`](packages/geojson/README.md)       | Convert OSM entities to/from GeoJSON.                                                  |
-| [`@osmix/geoparquet`](packages/geoparquet/README.md) | GeoParquet import.                                                                     |
-| [`@osmix/gtfs`](packages/gtfs/README.md)             | GTFS feed import.                                                                      |
-| [`@osmix/shapefile`](packages/shapefile/README.md)   | Shapefile import.                                                                      |
-| [`@osmix/change`](packages/change/README.md)         | Deduplication, merging, and changeset workflows.                                       |
-| [`@osmix/raster`](packages/raster/README.md)         | Render OSM entities as raster bitmaps.                                                 |
-| [`@osmix/cli`](packages/cli/README.md)               | Explore OSM PBF files in an interactive terminal map.                                  |
-| [`@osmix/vt`](packages/vt/README.md)                 | Encode OSM entities as Mapbox Vector Tiles (MVT).                                      |
-| [`@osmix/shortbread`](packages/shortbread/README.md) | Shortbread schema vector tiles.                                                        |
-| [`@osmix/shared`](packages/shared/README.md)         | Utility functions and geometry helpers.                                                |
-| [`@osmix/router`](packages/router/README.md)         | Experimental routing. WIP.                                                             |
+| Package | Description |
+| --- | --- |
+| [`osmix`](packages/osmix/README.md) | Main library packaging all tools into a unified API. |
+| [`@osmix/core`](packages/core/README.md) | In-memory data structures for storing entities, building indexes, and spatial queries. |
+| [`@osmix/pbf`](packages/pbf/README.md) | Low-level PBF protobuf parsing and writing. |
+| [`@osmix/json`](packages/json/README.md) | Streaming transforms: PBF bytes ↔ typed JSON entities. |
+| [`@osmix/load`](packages/load/README.md) | Load PBF into `Osm` indexes, geographic extracts, and PBF export. |
+| [`@osmix/geojson`](packages/geojson/README.md) | Convert OSM entities to/from GeoJSON. |
+| [`@osmix/geoparquet`](packages/geoparquet/README.md) | GeoParquet import. |
+| [`@osmix/gtfs`](packages/gtfs/README.md) | GTFS feed import. |
+| [`@osmix/shapefile`](packages/shapefile/README.md) | Shapefile import. |
+| [`@osmix/change`](packages/change/README.md) | Deduplication, merging, and changeset workflows. |
+| [`@osmix/raster`](packages/raster/README.md) | Render OSM entities as raster bitmaps. |
+| [`@osmix/cli`](packages/cli/README.md) | Explore OSM PBF files in an interactive terminal map. |
+| [`@osmix/vt`](packages/vt/README.md) | Encode OSM entities as Mapbox Vector Tiles (MVT). |
+| [`@osmix/shortbread`](packages/shortbread/README.md) | Shortbread schema vector tiles. |
+| [`@osmix/shared`](packages/shared/README.md) | Utility functions and geometry helpers. |
+| [`@osmix/router`](packages/router/README.md) | Experimental routing. WIP. |
 
 ## Development
 

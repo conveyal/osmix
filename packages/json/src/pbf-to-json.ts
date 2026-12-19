@@ -92,25 +92,19 @@ export class OsmBlocksToJsonTransformStream extends TransformStream<
 export function* blocksToJsonEntities(block: OsmPbfBlock): Generator<OsmEntity> {
   const blockParser = new OsmPbfBlockParser(block);
   for (const group of blockParser.primitivegroup) {
-    if (group.nodes.length > 0) {
-      for (const n of group.nodes) {
-        yield blockParser.parseNode(n);
-      }
+    for (const n of group.nodes) {
+      yield blockParser.parseNode(n);
     }
     if (group.dense != null) {
       for (const node of blockParser.parseDenseNodes(group.dense)) {
         yield node;
       }
     }
-    if (group.ways.length > 0) {
-      for (const w of group.ways) {
-        yield blockParser.parseWay(w);
-      }
+    for (const w of group.ways) {
+      yield blockParser.parseWay(w);
     }
-    if (group.relations.length > 0) {
-      for (const r of group.relations) {
-        yield blockParser.parseRelation(r);
-      }
+    for (const r of group.relations) {
+      yield blockParser.parseRelation(r);
     }
   }
 }

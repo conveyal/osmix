@@ -27,14 +27,14 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "bench": "vitest bench",
     "prepack": "pnpm run build"
   },
   "dependencies": {},
   "devDependencies": {
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "tsrs": "catalog:"
   },
   "engines": {
     "node": ">=24"

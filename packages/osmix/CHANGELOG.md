@@ -32,19 +32,13 @@
 
 ### Minor Changes
 
-- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact
-  version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and
-  loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics.
-  Vector-tile encoders use the tagged-node capability without requiring an all-node index.
-- df04f92: Add a cross-runtime managed worker pool with browser, Bun, and Node worker support,
-  cooperative cancellation utilities, a transferable Shortbread feature index, and worker-backed
-  consumer integrations.
+- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics. Vector-tile encoders use the tagged-node capability without requiring an all-node index.
+- df04f92: Add a cross-runtime managed worker pool with browser, Bun, and Node worker support, cooperative cancellation utilities, a transferable Shortbread feature index, and worker-backed consumer integrations.
 - 66eb7cd: **Breaking:** an `OsmChangeset`'s `nodeChanges`, `wayChanges` and `relationChanges` (`OsmChangeRecords`) are `ChangeRecordTable`s instead of plain objects keyed by ID: read a record with `get(id)`, and iterate with `keys()` and `values()`, which keep the order the objects had. This lets merge plans read untouched imported entities from the patch instead of storing a record for each.
 
   Merge plans of large imports use far less memory (Washington's 1.48M-entity import: 2.9 GB peak in Node, from 5.3 GB) and plan faster, with the same output. Empty lists in a matching outcome report (`copiedKeys`, `connectedWayIds`, `reasons`) are one shared frozen array: copy a list before changing it.
 
-- e4785fe: Expose structured typed-buffer and entity-finalization failures across workers, identify safe View-profile
-  retries for spatial capacity errors, and show persistent actionable dataset-load diagnostics in Merge.
+- e4785fe: Expose structured typed-buffer and entity-finalization failures across workers, identify safe View-profile retries for spatial capacity errors, and show persistent actionable dataset-load diagnostics in Merge.
 - 66eb7cd: Matching proposals list `competitors`: proposals from other imported features that cannot apply with them (connections to one base node; copies and removals against one base way). Decisions that include two alternatives or two competitors throw `MergePlanDecisionConflictError`, which names both proposals and the imported points, and `setMergePlanDecisions` now leaves the plan unchanged whenever it throws. Bulk include skips competitors and never includes a way removal.
 - 66eb7cd: Add `OsmixRemote.copy(fromId, toId)`, which registers a dataset under a second ID in every worker while keeping the original. SharedArrayBuffer-backed datasets share their buffers, so the copy is free, and replacing or deleting one ID leaves the other intact.
 - 66eb7cd: **Breaking:** `Osm.bbox()` and `OsmInfo.bbox` are `null` for a dataset with no nodes.
@@ -71,13 +65,13 @@
 
   **Breaking:** `merge()` now plans and applies with the Merge app's defaults: imported points at identical coordinates merge into the base, imported ways connect where they cross, and matching runs only when configured. Its options are `MergePlanOptions`:
 
-  | Before (`OsmMergeOptions`)                     | After (`MergePlanOptions`)                        |
-  | ---------------------------------------------- | ------------------------------------------------- |
-  | `directMerge: true`                            | Always on                                         |
-  | `deduplicateNodes`, `deduplicateWays`          | `mergeIdenticalPoints` (default `true`)           |
-  | `createIntersections`                          | `createIntersections` (default `true`)            |
-  | `conflation: { ..., decisions }`               | `matching: { ... }` plus `decisions` on proposals |
-  | `merge(base, patch)` returned `base` unchanged | `merge(base, patch)` runs the default plan        |
+  | Before (`OsmMergeOptions`) | After (`MergePlanOptions`) |
+  | --- | --- |
+  | `directMerge: true` | Always on |
+  | `deduplicateNodes`, `deduplicateWays` | `mergeIdenticalPoints` (default `true`) |
+  | `createIntersections` | `createIntersections` (default `true`) |
+  | `conflation: { ..., decisions }` | `matching: { ... }` plus `decisions` on proposals |
+  | `merge(base, patch)` returned `base` unchanged | `merge(base, patch)` runs the default plan |
 
   Negative patch IDs are new features and move below the base's lowest ID, so independent imports no longer collide; positive patch IDs still edit the base entity with that ID. `patchIds: "new"` reads every patch ID as new.
 
@@ -126,21 +120,10 @@
 - 5ea11cf: Preserve shared junctions during intersection creation by updating every incident way and affected restriction via-node together. Existing bridge and tunnel entrances stay connected, while unsafe shared-junction substitutions leave the original references unchanged and new grade-separated interior crossings remain disconnected. Detached restriction errors identify the via node and participating from/to ways to make source-data corrections easier.
 - 6978796: Keep matched imported ways and their connecting nodes when copying selected tags onto base features. Property transfer now changes only tag values relative to the ordinary direct/exact merge, including automatic, individual, and filter-wide decisions. This prevents tag-only merges from disconnecting imported branches when network attachment is disabled. Geometry removal is no longer an implicit side effect of copying tags.
 - 66eb7cd: Reuse built way and relation spatial indexes. `Ways.buildSpatialIndex()` and `Relations.buildSpatialIndex()` rebuilt their Flatbush trees on every call, so calling `Osm.buildSpatialIndexes()` on a loaded dataset repeated work. They now return the existing index, as node indexes already did.
-- 8be5c80: Allow Osmix to use its ArrayBuffer fallback when SharedArrayBuffer is unavailable, so browser
-  applications no longer need to install a global SharedArrayBuffer shim.
-- cd987f5: Preserve input topology during merges, conservatively reconcile compatible patch entities with the base,
-  validate routing-sensitive references, and insert multiple intersections in way order. Within-file duplicate
-  scans in the Merge app are now diagnostic only; regenerate older merged PBFs from their source inputs. Correct
-  the router priority queue so shortest-path searches visit lower-cost states first, and honor the one-way
-  direction implied by OSM roundabouts plus reverse one-way (`oneway=-1`) tags.
+- 8be5c80: Allow Osmix to use its ArrayBuffer fallback when SharedArrayBuffer is unavailable, so browser applications no longer need to install a global SharedArrayBuffer shim.
+- cd987f5: Preserve input topology during merges, conservatively reconcile compatible patch entities with the base, validate routing-sensitive references, and insert multiple intersections in way order. Within-file duplicate scans in the Merge app are now diagnostic only; regenerate older merged PBFs from their source inputs. Correct the router priority queue so shortest-path searches visit lower-cost states first, and honor the one-way direction implied by OSM roundabouts plus reverse one-way (`oneway=-1`) tags.
 
-  Restore the original 1-meter matching behavior as explicit, cross-dataset fuzzy conflation for imported data.
-  Callers select transferable properties independently from patch-network attachment; exact merge behavior
-  remains the default. Unique, high-confidence pedestrian and one-to-one-way matches can apply automatically,
-  while routing properties, motor roads, ambiguity, relation involvement, and uncertain geometry require review.
-  Grade conflicts, restrictions, protected tags, dangling references, way collapse, and base-topology rewrites
-  remain blocked. Matching candidates and their evidence are inspectable with `discoverConflationCandidates`;
-  merge plans carry the CAR/WALK topology diagnostics, and the Merge app reviews the plan before applying it.
+  Restore the original 1-meter matching behavior as explicit, cross-dataset fuzzy conflation for imported data. Callers select transferable properties independently from patch-network attachment; exact merge behavior remains the default. Unique, high-confidence pedestrian and one-to-one-way matches can apply automatically, while routing properties, motor roads, ambiguity, relation involvement, and uncertain geometry require review. Grade conflicts, restrictions, protected tags, dangling references, way collapse, and base-topology rewrites remain blocked. Matching candidates and their evidence are inspectable with `discoverConflationCandidates`; merge plans carry the CAR/WALK topology diagnostics, and the Merge app reviews the plan before applying it.
 
 - 66eb7cd: Planning a large import uses much less memory: the crossings phase caches only pairs of ways that cross, unmatched matching candidates share their empty assessments, and the structures built to search the planned state are freed when a plan or replan finishes and before `applyPlan`. Planning Washington's 1.48M-entity sidewalk import drops from 6.5 GB to 4.0 GB of heap.
 - 66eb7cd: Return only the encoded bytes from `writeVtPbf`. It returned the writer's whole backing buffer, so every vector tile ended with unused zero bytes, sometimes nearly doubling its size.

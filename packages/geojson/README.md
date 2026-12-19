@@ -70,12 +70,12 @@ console.log(`Imported ${osm.ways.size} ways`);
 
 ### Export (OSM → GeoJSON)
 
-| Export                                                | Description                                          |
-| ----------------------------------------------------- | ---------------------------------------------------- |
-| `nodeToFeature(node)`                                 | Node → Point Feature                                 |
-| `wayToFeature(way, refToPosition)`                    | Way → LineString or Polygon Feature                  |
-| `relationToFeature(relation, refToPosition, getWay?)` | Relation → Multi\* or GeometryCollection             |
-| `osmEntityToGeoJSONFeature(osm, entity)`              | Any entity → Feature with auto coordinate resolution |
+| Export | Description |
+| --- | --- |
+| `nodeToFeature(node)` | Node → Point Feature |
+| `wayToFeature(way, refToPosition)` | Way → LineString or Polygon Feature |
+| `relationToFeature(relation, refToPosition, getWay?)` | Relation → Multi\* or GeometryCollection |
+| `osmEntityToGeoJSONFeature(osm, entity)` | Any entity → Feature with auto coordinate resolution |
 
 ### Import (GeoJSON → OSM)
 

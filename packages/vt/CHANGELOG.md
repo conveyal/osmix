@@ -20,10 +20,7 @@
 
 ### Patch Changes
 
-- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact
-  version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and
-  loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics.
-  Vector-tile encoders use the tagged-node capability without requiring an all-node index.
+- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics. Vector-tile encoders use the tagged-node capability without requiring an all-node index.
 - 66eb7cd: Return only the encoded bytes from `writeVtPbf`. It returned the writer's whole backing buffer, so every vector tile ended with unused zero bytes, sometimes nearly doubling its size.
 - Updated dependencies [e4785fe]
 - Updated dependencies [df04f92]

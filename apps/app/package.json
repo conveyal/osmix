@@ -35,7 +35,6 @@
     "@vitejs/plugin-react": "^6.1.1",
     "oxc-transform-react": "^0.151.0",
     "tailwindcss": "catalog:",
-    "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "^5.0.1"
   }

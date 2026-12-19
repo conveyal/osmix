@@ -1,10 +1,6 @@
 # osmix
 
-`osmix` is the high-level entrypoint for the Osmix toolkit. It layers ingestion,
-streaming, and worker orchestration utilities on top of the low-level
-`@osmix/core` index so you can load `.osm.pbf` files, convert GeoJSON, and
-request raster/vector tiles with a single import. PBF loading, extraction, and
-export live in [`@osmix/load`](../load/README.md) and are re-exported here.
+`osmix` is the high-level entrypoint for the Osmix toolkit. It layers ingestion, streaming, and worker orchestration utilities on top of the low-level `@osmix/core` index so you can load `.osm.pbf` files, convert GeoJSON, and request raster/vector tiles with a single import. PBF loading, extraction, and export live in [`@osmix/load`](../load/README.md) and are re-exported here.
 
 The [merge-process guide](../../docs/merge-process.md) defines merge behavior and known limitations across the library, workers, and app. This README describes how to call the facade and worker APIs.
 
@@ -50,17 +46,13 @@ Worker merge replaces the loaded base and removes the loaded patch; original sou
 
 ### Profile merge performance
 
-The test-only merge profiler runs the reviewed merge stages in their production order and reports per-stage
-wall time, CPU time, RSS, heap use, operation counts, and output fingerprints as JSON. The PBF fingerprint
-normalizes the export header's current timestamp; all entity bytes still use the production serializer. Monaco
-is checked into the repository and is the safe default:
+The test-only merge profiler runs the reviewed merge stages in their production order and reports per-stage wall time, CPU time, RSS, heap use, operation counts, and output fingerprints as JSON. The PBF fingerprint normalizes the export header's current timestamp; all entity bytes still use the production serializer. Monaco is checked into the repository and is the safe default:
 
 ```sh
 pnpm --filter osmix profile:merge -- --scenario monaco --runs 5 --output /tmp/monaco-merge.json
 ```
 
-Two larger profiles use ignored local fixtures. They never download data and fail with the required path when
-a fixture is absent:
+Two larger profiles use ignored local fixtures. They never download data and fail with the required path when a fixture is absent:
 
 ```sh
 # Recommended Yakima property keys, 1-meter matching, network attachment, and all merge stages.
@@ -71,23 +63,15 @@ pnpm --filter osmix profile:merge -- --scenario eastern-washington --runs 1 \
   --output /tmp/eastern-washington-merge.json
 ```
 
-Each run records the plan's phases (`plan-direct`, `plan-identity`, `plan-matching`, `plan-crossings`,
-`plan-check`) and the single build (`apply-plan`).
+Each run records the plan's phases (`plan-direct`, `plan-identity`, `plan-matching`, `plan-crossings`, `plan-check`) and the single build (`apply-plan`).
 
-Yakima requires `fixtures/yakima-full.osm.pbf` and `fixtures/yakima.osw.pbf`. Eastern Washington requires
-`fixtures/osmix-e_wa_osm.pbf` and `fixtures/east_washington_sidewalk_proviso_1.pbf`. The existing Eastern
-Washington correctness test remains opt-in with `OSMIX_EASTERN_WASHINGTON_INTEGRATION=1`.
+Yakima requires `fixtures/yakima-full.osm.pbf` and `fixtures/yakima.osw.pbf`. Eastern Washington requires `fixtures/osmix-e_wa_osm.pbf` and `fixtures/east_washington_sidewalk_proviso_1.pbf`. The existing Eastern Washington correctness test remains opt-in with `OSMIX_EASTERN_WASHINGTON_INTEGRATION=1`.
 
-`OSMIX_MERGE_PROFILE_SCENARIO`, `OSMIX_MERGE_PROFILE_RUNS`, and `OSMIX_MERGE_PROFILE_OUTPUT` are equivalent
-to the command-line flags. Compare reports produced with the same commit, Node version, hardware, and idle
-system. `processPeakRssBytes` is the process-lifetime high-water mark, so later repetitions can retain an
-earlier run's peak. CI verifies operation counts and semantic fingerprints, but intentionally has no timing
-threshold or compressed-PBF byte golden.
+`OSMIX_MERGE_PROFILE_SCENARIO`, `OSMIX_MERGE_PROFILE_RUNS`, and `OSMIX_MERGE_PROFILE_OUTPUT` are equivalent to the command-line flags. Compare reports produced with the same commit, Node version, hardware, and idle system. `processPeakRssBytes` is the process-lifetime high-water mark, so later repetitions can retain an earlier run's peak. CI verifies operation counts and semantic fingerprints, but intentionally has no timing threshold or compressed-PBF byte golden.
 
 ### Plan and review a merge
 
-`merge()` plans and applies in one call. To review first, plan in the worker, page through the imported
-features, decide the proposals that need you, and apply. Nothing changes until `applyMergePlan()`:
+`merge()` plans and applies in one call. To review first, plan in the worker, page through the imported features, decide the proposals that need you, and apply. Nothing changes until `applyMergePlan()`:
 
 ```ts check-docs worker-pbf-inputs
 import { createRemote } from "osmix";
@@ -114,34 +98,17 @@ const applied = await remote.applyMergePlan(base.id);
 console.log(osc.length, applied.summary.features);
 ```
 
-`setMergePlanDecisions()` replaces every decision and replans only the phases they affect.
-`applyMergePlanBulk(baseId, { action, filter })` accepts, rejects, or clears decisions for every proposal the
-filter matches, never replacing a decision already made; accepting skips removals and proposals with an
-alternative or competitor still to choose between. Its result, and `previewMergePlanBulk()`'s, count imported
-features.
-`getMergePlanFeature()` returns one feature's matching evidence and the geometry of the base entities its
-proposals target, and `getMergePlanTile(baseId, tile)` draws the imported features as a vector tile, with a
-`ways` and a `nodes` layer (`PLAN_TILE_LAYERS`) whose features carry `featureKey` and their current `outcome`, so
-a map can show a plan of any size. The plan's rules are in the [merge-process guide](../../docs/merge-process.md).
+`setMergePlanDecisions()` replaces every decision and replans only the phases they affect. `applyMergePlanBulk(baseId, { action, filter })` accepts, rejects, or clears decisions for every proposal the filter matches, never replacing a decision already made; accepting skips removals and proposals with an alternative or competitor still to choose between. Its result, and `previewMergePlanBulk()`'s, count imported features. `getMergePlanFeature()` returns one feature's matching evidence and the geometry of the base entities its proposals target, and `getMergePlanTile(baseId, tile)` draws the imported features as a vector tile, with a `ways` and a `nodes` layer (`PLAN_TILE_LAYERS`) whose features carry `featureKey` and their current `outcome`, so a map can show a plan of any size. The plan's rules are in the [merge-process guide](../../docs/merge-process.md).
 
-After a worker restart the remote rebuilds each plan from its inputs, options, and decisions, but only when
-the restored inputs have the content hashes the plan was made from; otherwise it throws
-`OsmixPlanRecoveryError` and the plan must be made again.
+After a worker restart the remote rebuilds each plan from its inputs, options, and decisions, but only when the restored inputs have the content hashes the plan was made from; otherwise it throws `OsmixPlanRecoveryError` and the plan must be made again.
 
-If `applyMergePlan()`, `applyChangesAndReplace()`, or `merge()` updates the control worker but then fails to
-synchronize or retrieve the result, it throws `OsmixCommittedMutationError`. Its enumerable fields include
-`committed: true`, `operation`, and the surviving result's `osmId`; `cause` retains the underlying error. Do
-not repeat the mutation. Await `remote.synchronizeDataset(error.osmId)`, then retrieve and refresh that
-result. Terminal worker-pool failures remain terminal; a new session must load the original inputs again.
+If `applyMergePlan()`, `applyChangesAndReplace()`, or `merge()` updates the control worker but then fails to synchronize or retrieve the result, it throws `OsmixCommittedMutationError`. Its enumerable fields include `committed: true`, `operation`, and the surviving result's `osmId`; `cause` retains the underlying error. Do not repeat the mutation. Await `remote.synchronizeDataset(error.osmId)`, then retrieve and refresh that result. Terminal worker-pool failures remain terminal; a new session must load the original inputs again.
 
-Inspect's duplicate fixes use `planDeduplication(osmId)`: the changes open in `getChangesetPage()` and apply
-with `applyChangesAndReplace()`.
+Inspect's duplicate fixes use `planDeduplication(osmId)`: the changes open in `getChangesetPage()` and apply with `applyChangesAndReplace()`.
 
 #### Which mode am I in?
 
-`createRemote()` picks the best mode the current runtime supports and reports
-it via `remote.mode`. Use `getOsmixCapabilities()` to inspect the runtime
-before creating a remote:
+`createRemote()` picks the best mode the current runtime supports and reports it via `remote.mode`. Use `getOsmixCapabilities()` to inspect the runtime before creating a remote:
 
 ```ts check-docs
 import { createRemote, getOsmixCapabilities } from "osmix";
@@ -155,26 +122,22 @@ console.log(remote.mode, remote.workerCount); // "single-worker", 1
 
 #### Environment support
 
-| Environment                                  | Mode            | Behavior                                                          |
-| -------------------------------------------- | --------------- | ----------------------------------------------------------------- |
-| Browser, [cross-origin isolated][coi]        | `multi-worker`  | One worker per core; datasets shared via `SharedArrayBuffer`      |
-| Browser, not isolated (no COOP/COEP headers) | `single-worker` | One worker; data is transferred/copied instead of shared          |
-| Bun                                          | Web Workers     | Runs off-thread; shared buffers enable multi-worker datasets      |
-| Node 24+                                     | worker threads  | Runs off-thread; shared buffers enable multi-worker datasets      |
-| No worker implementation                     | throws          | Pass `inProcess: true` or use the main-thread API                 |
-| `createRemote({ inProcess: true })`          | `in-process`    | Same API on the calling thread; long operations block that thread |
+| Environment | Mode | Behavior |
+| --- | --- | --- |
+| Browser, [cross-origin isolated][coi] | `multi-worker` | One worker per core; datasets shared via `SharedArrayBuffer` |
+| Browser, not isolated (no COOP/COEP headers) | `single-worker` | One worker; data is transferred/copied instead of shared |
+| Bun | Web Workers | Runs off-thread; shared buffers enable multi-worker datasets |
+| Node 24+ | worker threads | Runs off-thread; shared buffers enable multi-worker datasets |
+| No worker implementation | throws | Pass `inProcess: true` or use the main-thread API |
+| `createRemote({ inProcess: true })` | `in-process` | Same API on the calling thread; long operations block that thread |
 
 [coi]: https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated
 
-Single-worker mode is fully supported — everything works, just without
-parallelism. Multi-worker mode is a performance upgrade that requires
-cross-origin isolation (below). Explicitly requesting `workerCount > 1`
-without it throws.
+Single-worker mode is fully supported — everything works, just without parallelism. Multi-worker mode is a performance upgrade that requires cross-origin isolation (below). Explicitly requesting `workerCount > 1` without it throws.
 
 #### Enabling multi-worker mode
 
-Browsers only allow sharing `SharedArrayBuffer`s between workers in
-cross-origin isolated pages. Serve your app with these headers:
+Browsers only allow sharing `SharedArrayBuffer`s between workers in cross-origin isolated pages. Serve your app with these headers:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
@@ -210,16 +173,11 @@ Vercel ([apps/app/vercel.json](../../apps/app/vercel.json)):
 }
 ```
 
-Note that `require-corp` blocks cross-origin resources (map tiles, fonts,
-images) unless they send `Cross-Origin-Resource-Policy` or CORS headers.
+Note that `require-corp` blocks cross-origin resources (map tiles, fonts, images) unless they send `Cross-Origin-Resource-Policy` or CORS headers.
 
 #### Workers
 
-`createRemote()` spawns the default worker from a URL relative to the `osmix`
-module, which works when the package is loaded as plain ESM (Node, CDNs like
-esm.sh, no-bundler setups). Bundlers usually cannot resolve that relative URL —
-if the default worker fails to start, create a worker entry in your app and
-pass it explicitly. With Vite:
+`createRemote()` spawns the default worker from a URL relative to the `osmix` module, which works when the package is loaded as plain ESM (Node, CDNs like esm.sh, no-bundler setups). Bundlers usually cannot resolve that relative URL — if the default worker fails to start, create a worker entry in your app and pass it explicitly. With Vite:
 
 ```ts check-docs
 // osm.worker.ts
@@ -273,32 +231,15 @@ const cafes = await remote.runWithWorker((worker) => worker.countCafes(osmId), {
 });
 ```
 
-`runWithWorker()` reserves an available worker until the operation settles. Use
-the `control` lane for stateful sequences, and retry only read-only, replayable
-operations. `getWorker()` remains available for compatibility but does not
-participate in availability scheduling.
+`runWithWorker()` reserves an available worker until the operation settles. Use the `control` lane for stateful sequences, and retry only read-only, replayable operations. `getWorker()` remains available for compatibility but does not participate in availability scheduling.
 
-Worker restart recovery never retains a second copy of input bytes. Shared
-datasets keep only their `SharedArrayBuffer` descriptors. In single-worker mode,
-datasets loaded from a `File` are replayed from that same file reference, and
-GeoParquet URLs or paths are reopened. Streams and raw buffers are one-shot
-sources: if their worker is lost, the next retry rejects with
-`OsmixDatasetLossError` instead of continuing against an empty worker. Custom
-`OsmixRemote` subclasses can implement `recoverDataset()` and call
-`registerDatasetForRecovery()` for application-owned durable sources such as
-IndexedDB or a filesystem path. Mutating operations are never retried.
-If a dataset transfer, rename, or deletion broadcast fails after only some
-workers may have committed it, the pool is disposed and later calls reject with
-`OsmixRemoteStateError` rather than reading divergent state.
+Worker restart recovery never retains a second copy of input bytes. Shared datasets keep only their `SharedArrayBuffer` descriptors. In single-worker mode, datasets loaded from a `File` are replayed from that same file reference, and GeoParquet URLs or paths are reopened. Streams and raw buffers are one-shot sources: if their worker is lost, the next retry rejects with `OsmixDatasetLossError` instead of continuing against an empty worker. Custom `OsmixRemote` subclasses can implement `recoverDataset()` and call `registerDatasetForRecovery()` for application-owned durable sources such as IndexedDB or a filesystem path. Mutating operations are never retried. If a dataset transfer, rename, or deletion broadcast fails after only some workers may have committed it, the pool is disposed and later calls reject with `OsmixRemoteStateError` rather than reading divergent state.
 
-A restarted control worker rebuilds each active merge plan and each dataset's duplicate fixes from the
-recovered inputs, and restores the current changeset filters. A plan whose restored inputs differ from the
-ones it was made from is dropped with `OsmixPlanRecoveryError` after everything else is restored.
+A restarted control worker rebuilds each active merge plan and each dataset's duplicate fixes from the recovered inputs, and restores the current changeset filters. A plan whose restored inputs differ from the ones it was made from is dropped with `OsmixPlanRecoveryError` after everything else is restored.
 
 #### Low-level worker pools
 
-Applications with custom worker protocols can use the supported
-`osmix/worker-pool` entrypoint directly:
+Applications with custom worker protocols can use the supported `osmix/worker-pool` entrypoint directly:
 
 ```ts schematic
 import { createOsmixWorkerPool } from "osmix/worker-pool";
@@ -322,39 +263,21 @@ try {
 }
 ```
 
-The pool provides stable priority/FIFO scheduling, worker affinity, bounded
-startup/restoration/operation timeouts, queued aborts, one restart per slot,
-opt-in retry-after-restart, and diagnostics. It does not know how to replicate
-application state; supply `restoreWorker` when restarted workers need datasets
-or derived indexes. A restoration error is preserved as the terminal slot error
-so queued work sees the actual cause.
+The pool provides stable priority/FIFO scheduling, worker affinity, bounded startup/restoration/operation timeouts, queued aborts, one restart per slot, opt-in retry-after-restart, and diagnostics. It does not know how to replicate application state; supply `restoreWorker` when restarted workers need datasets or derived indexes. A restoration error is preserved as the terminal slot error so queued work sees the actual cause.
 
-See [`MergeWorker`](../../apps/app/src/workers/osm.worker.ts) for a real
-example that adds IndexedDB storage.
+See [`MergeWorker`](../../apps/app/src/workers/osm.worker.ts) for a real example that adds IndexedDB storage.
 
 #### Behavior differences by mode
 
-- `remote.get(osmId)` reconstructs the dataset on the main thread: in
-  multi-worker mode it shares the underlying `SharedArrayBuffer`s; otherwise
-  the buffers are copied.
-- Loading and merging synchronize datasets across the pool in multi-worker
-  mode; in single-worker and in-process modes there is nothing to synchronize.
-- Streams are transferred to workers when the browser supports transferable
-  streams (`supportsReadableStreamTransfer()`). Otherwise `remote.toPbf` pipes a
-  worker-built `Blob`, so serialization stays off the main thread.
+- `remote.get(osmId)` reconstructs the dataset on the main thread: in multi-worker mode it shares the underlying `SharedArrayBuffer`s; otherwise the buffers are copied.
+- Loading and merging synchronize datasets across the pool in multi-worker mode; in single-worker and in-process modes there is nothing to synchronize.
+- Streams are transferred to workers when the browser supports transferable streams (`supportsReadableStreamTransfer()`). Otherwise `remote.toPbf` pipes a worker-built `Blob`, so serialization stays off the main thread.
 
-`OsmixRemote` exposes the same helpers as the main import: `fromPbf`,
-`fromGeoJSON`, `getVectorTile`, `getRasterTile`, `search`, `merge`,
-`planMerge`, `getMergePlanPage`, `applyMergePlan`, etc. Use `collectTransferables` + `transfer` when you
-need to post Osmix payloads through your own worker setup.
+`OsmixRemote` exposes the same helpers as the main import: `fromPbf`, `fromGeoJSON`, `getVectorTile`, `getRasterTile`, `search`, `merge`, `planMerge`, `getMergePlanPage`, `applyMergePlan`, etc. Use `collectTransferables` + `transfer` when you need to post Osmix payloads through your own worker setup.
 
 ### Routing with workers
 
-`OsmixRemote` provides off-thread routing via `@osmix/router`. The routing graph
-builds lazily on first use, so there's no upfront cost until you actually route.
-Routing and way matching share [one-way normalization](../router/README.md#way-direction), also exposed as
-`normalizedWayDirection(tags)`. Explicit `no`, `false`, and `0` override implicit roundabout direction.
-Unsupported one-way values block way matching; the router's documented fallback remains an approximation.
+`OsmixRemote` provides off-thread routing via `@osmix/router`. The routing graph builds lazily on first use, so there's no upfront cost until you actually route. Routing and way matching share [one-way normalization](../router/README.md#way-direction), also exposed as `normalizedWayDirection(tags)`. Explicit `no`, `false`, and `0` override implicit roundabout direction. Unsupported one-way values block way matching; the router's documented fallback remains an approximation.
 
 Routing regression reports distinguish OSM node-ID lookup from coordinate snapping and list the checks actually evaluated: declared reachability, metric bounds, required/forbidden way IDs, and prohibited transitions where specified. Unresolved endpoints make route checks unavailable; they do not prove that a route is unreachable. Policy-limitation witnesses are reported separately and do not count as passed legality checks. Dijkstra/A* agreement and unchanged graph counts do not prove complete access or turn-restriction behavior. The [optional local R5 runner](test/r5/README.md) provides separately scoped comparison evidence; normal package and CI tests require neither R5 nor large local fixtures.
 
@@ -384,8 +307,7 @@ if (from && to) {
 }
 ```
 
-The routing graph is automatically shared across all workers when using
-`SharedArrayBuffer`, so any worker can handle routing requests.
+The routing graph is automatically shared across all workers when using `SharedArrayBuffer`, so any worker can handle routing requests.
 
 ### Extract, stream, and write back to PBF
 
@@ -399,10 +321,7 @@ const downtown = createExtract(osm, [-122.35, 47.6, -122.32, 47.62]);
 await toPbfStream(downtown).pipeTo(fileWritableStream);
 ```
 
-`createExtract` can either clip ways/members to the bbox (`strategy: "simple"`)
-or include complete ways/relations. No strategy removes members from a turn restriction: a restriction the extract would cut is dropped, or completed under `"smart"`. `toPbfStream` and `toPbfBuffer`
-reuse the streaming builders from `@osmix/json`/`@osmix/pbf`, so outputs stay
-spec-compliant without staging everything in memory.
+`createExtract` can either clip ways/members to the bbox (`strategy: "simple"`) or include complete ways/relations. No strategy removes members from a turn restriction: a restriction the extract would cut is dropped, or completed under `"smart"`. `toPbfStream` and `toPbfBuffer` reuse the streaming builders from `@osmix/json`/`@osmix/pbf`, so outputs stay spec-compliant without staging everything in memory.
 
 ## API
 
@@ -449,29 +368,17 @@ spec-compliant without staging everything in memory.
 - `remote.merge(baseId, patchId, options?)` - Plan and apply a merge in one call.
 - `dataset.merge(patch, options?)` - Merge datasets via dataset handles.
 - `remote.planMerge(baseId, patchId, options?)` - Plan a merge for review; returns its overview.
-- `remote.getMergePlanOverview(baseId)` / `remote.getMergePlanPage(baseId, page, pageSize)` /
-  `remote.setMergePlanFilter(baseId, filter)` - Read the plan and page through its imported features.
-- `remote.getMergePlanFeature(baseId, featureKey)` / `remote.getMergePlanTile(baseId, tile, signal?)` - One
-  feature's evidence, and a vector tile of the imported features with their current outcomes.
-- `remote.getMergeMatchingPage(baseId, filter, page, pageSize)` /
-  `remote.getMergeUncopiedTagPage(baseId, key, page, pageSize)` - The matching outcome's per-feature lists,
-  which the overview only counts (`matching.outcome.tags[].uncopiedFeatures`, `wayRemovalFeatures`) because they
-  can hold an entry for every imported feature. `filter` is `"unresolved"`, `"skipped"`, `"way-removal"` or
-  `"all"`. After `applyMergePlan` they stay readable for the completed merge until the next plan or
-  `clearMergePlan` for that base.
-- `remote.setMergePlanDecisions(baseId, decisions)` / `remote.applyMergePlanBulk(baseId, request)` - Decide
-  proposals and replan. Bulk results count imported features: `changed` and `waiting` (still needing a decision).
-- `remote.previewMergePlanBulk(baseId, filter?)` - What accepting, rejecting, clearing and picking the nearest
-  would each do to the features the filter shows, without deciding.
-- `filter.group` and `overview.choices` - Why each feature that needs a decision waits, one group per feature
-  (MP-M7); the `pick-nearest` bulk action includes the clearly nearest candidate of each shown choice and leaves
-  out its rivals. Plan tiles carry each feature's `group`.
+- `remote.getMergePlanOverview(baseId)` / `remote.getMergePlanPage(baseId, page, pageSize)` / `remote.setMergePlanFilter(baseId, filter)` - Read the plan and page through its imported features.
+- `remote.getMergePlanFeature(baseId, featureKey)` / `remote.getMergePlanTile(baseId, tile, signal?)` - One feature's evidence, and a vector tile of the imported features with their current outcomes.
+- `remote.getMergeMatchingPage(baseId, filter, page, pageSize)` / `remote.getMergeUncopiedTagPage(baseId, key, page, pageSize)` - The matching outcome's per-feature lists, which the overview only counts (`matching.outcome.tags[].uncopiedFeatures`, `wayRemovalFeatures`) because they can hold an entry for every imported feature. `filter` is `"unresolved"`, `"skipped"`, `"way-removal"` or `"all"`. After `applyMergePlan` they stay readable for the completed merge until the next plan or `clearMergePlan` for that base.
+- `remote.setMergePlanDecisions(baseId, decisions)` / `remote.applyMergePlanBulk(baseId, request)` - Decide proposals and replan. Bulk results count imported features: `changed` and `waiting` (still needing a decision).
+- `remote.previewMergePlanBulk(baseId, filter?)` - What accepting, rejecting, clearing and picking the nearest would each do to the features the filter shows, without deciding.
+- `filter.group` and `overview.choices` - Why each feature that needs a decision waits, one group per feature (MP-M7); the `pick-nearest` bulk action includes the clearly nearest candidate of each shown choice and leaves out its rivals. Plan tiles carry each feature's `group`.
 - `remote.getMergePlanOsc(baseId)` - The plan as an osmChange document.
 - `remote.applyMergePlan(baseId)` / `remote.clearMergePlan(baseId)` - Apply or discard the plan.
 - `remote.planDeduplication(osmId)` - Find duplicates inside one dataset for the changeset pages.
 - `remote.applyChangesAndReplace(osmId)` - Apply the duplicate fixes and replace the dataset.
-- `remote.synchronizeDataset(osmId)` - Synchronize an already committed result after a reported
-  `OsmixCommittedMutationError`, without generating or applying changes again.
+- `remote.synchronizeDataset(osmId)` - Synchronize an already committed result after a reported `OsmixCommittedMutationError`, without generating or applying changes again.
 - `remote.search(osmId, key, val?)` - Search by tag.
 - `remote.toPbf(osmId, stream)` - Export to PBF.
 - `remote.toPbfFile(osmId, fileHandle)` - Write PBF through a `FileSystemFileHandle` (for example from `showSaveFilePicker()`). The worker writes to the file directly, so transferable streams are not required.
@@ -506,10 +413,7 @@ spec-compliant without staging everything in memory.
 
 ## Environment and limitations
 
-- Requires runtimes that expose Web Streams plus modern typed array + compression
-  APIs (Node 24+, Bun, current browsers). See
-  [Environment support](#environment-support) for how `OsmixRemote` behaves
-  with and without Web Workers and `SharedArrayBuffer`.
+- Requires runtimes that expose Web Streams plus modern typed array + compression APIs (Node 24+, Bun, current browsers). See [Environment support](#environment-support) for how `OsmixRemote` behaves with and without Web Workers and `SharedArrayBuffer`.
 - `fromPbf` expects dense-node blocks; sparse node encodings are not yet supported.
 - Raster helpers rely on `OffscreenCanvas` + `ImageData`.
 - Datasets live in memory. After a load, a dataset uses about 5× its PBF file size; the load peak is about 6× to 7×. In a browser, files up to about 500 MB load with all features, and up to about 1 GB with the View profile. One way or relation holds at most 65,535 refs or members (`OsmCapacityError`). The router does not model turn restrictions or access tags. See [docs/limits.md](../../docs/limits.md).

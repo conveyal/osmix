@@ -1,6 +1,6 @@
 /**
  * Osmix design-system lint rules that oxlint's built-in rules and `oxlint-tailwindcss` cannot
- * express. Loaded through `jsPlugins` in `.oxlintrc.json`; see packages/ui/DESIGN.md for the
+ * express. Loaded through `jsPlugins` in `oxlint.config.ts`; see packages/ui/DESIGN.md for the
  * rules each one enforces.
  */
 
@@ -188,7 +188,14 @@ const noBreakpointVariant: Rule = {
   },
 };
 
-export const rules = {
+type RuleName =
+  | "no-ascii-ellipsis"
+  | "no-breakpoint-variant"
+  | "no-icon-size-button"
+  | "no-native-radio"
+  | "no-raw-color";
+
+export const rules: Record<RuleName, Rule> = {
   "no-ascii-ellipsis": noAsciiEllipsis,
   "no-breakpoint-variant": noBreakpointVariant,
   "no-icon-size-button": noIconSizeButton,
@@ -196,4 +203,6 @@ export const rules = {
   "no-raw-color": noRawColor,
 };
 
-export default { meta: { name: "osmix" }, rules };
+const plugin: { meta: { name: string }; rules: typeof rules } = { meta: { name: "osmix" }, rules };
+
+export default plugin;

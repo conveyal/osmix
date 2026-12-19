@@ -6,13 +6,13 @@ This page explains what the benchmark in `apps/bench` measures, how each engine 
 
 Both engines run in the same browser tab, each in its own Web Worker:
 
-|                     | Osmix                                                                  | DuckDB                                                                                |
-| ------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Build               | `osmix` from this repository                                           | `@duckdb/duckdb-wasm` 1.33.1-dev57.0 (DuckDB v1.5.4), `spatial` and `json` extensions |
-| Threads             | One worker pool. The page's toggle sets it to 1 worker to match DuckDB | 1 (see [Threads](#threads))                                                           |
-| Storage             | Typed arrays in `SharedArrayBuffer`s                                   | In-memory database                                                                    |
-| Query interface     | JavaScript functions in a worker                                       | SQL                                                                                   |
-| Results to the page | Transferred typed arrays                                               | Arrow IPC                                                                             |
+|  | Osmix | DuckDB |
+| --- | --- | --- |
+| Build | `osmix` from this repository | `@duckdb/duckdb-wasm` 1.33.1-dev57.0 (DuckDB v1.5.4), `spatial` and `json` extensions |
+| Threads | One worker pool. The page's toggle sets it to 1 worker to match DuckDB | 1 (see [Threads](#threads)) |
+| Storage | Typed arrays in `SharedArrayBuffer`s | In-memory database |
+| Query interface | JavaScript functions in a worker | SQL |
+| Results to the page | Transferred typed arrays | Arrow IPC |
 
 This is duckdb-wasm, not native DuckDB. Native DuckDB is multi-threaded, has no 4 GB wasm memory limit, and can spill to disk. The results say nothing about native DuckDB.
 
@@ -51,16 +51,16 @@ Two DuckDB details matter here:
 
 The app shows the exact SQL, DuckDB's plan operators, and a description of each side. The notes below cover choices a DuckDB reader might question.
 
-| Query                       | Meaning                                                                                                                   | Notes                                                                                                                                                                                                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bbox nodes (S/M/L)          | Node IDs inside a square, edges included. The square is 1%, 10%, or 50% of the dataset's shorter side.                    | `ST_Intersects`. DuckDB's planner uses the RTREE only when the table has at least 8,192 rows (`rtree_index_scan_min_rows`) and it expects under 7.5% of rows to match. On small extracts it scans instead.                                                                                          |
-| Bbox way candidates (S/M/L) | Way IDs whose bbox intersects the square.                                                                                 | `&&` uses the RTREE. `ST_Intersects_Extent` means the same thing but never uses the index.                                                                                                                                                                                                          |
-| Bbox ways, exact (S/M/L)    | Way IDs whose line touches the square.                                                                                    | `ST_Intersects` on LINESTRINGs. Closed ways are lines, not areas, on both sides.                                                                                                                                                                                                                    |
-| 5 nearest nodes             | The 5 nodes closest to the center by haversine distance, ties broken by lower ID.                                         | DuckDB's RTREE answers filters, not nearest-neighbor queries. A single `ORDER BY ST_Distance_Sphere(...) LIMIT 5` scans every node (about 630 ms on 2.7M nodes). Both engines therefore use the same widening search: a bbox prefilter around a 250 m radius, grown 4× until 5 nodes are inside it. |
-| Ways with `highway=*`       | IDs of ways with a `highway` tag.                                                                                         | Osmix uses a reverse tag-key index built at load; DuckDB uses `map_contains`.                                                                                                                                                                                                                       |
-| Count ways by `highway`     | Count of ways per `highway` value.                                                                                        | Included because it favors DuckDB: this is a hash aggregate, what columnar engines are built for. Osmix has no aggregate operators; the bench counts values in JavaScript.                                                                                                                          |
-| GeoJSON export              | One FeatureCollection string: tagged nodes as Points, ways with 2 or more coordinates as LineStrings, tags as properties. | DuckDB returns one feature per row and JavaScript joins them. `string_agg` over the whole collection ran out of memory on a 29 MB extract. `ST_ReadOSM` has no area rules, so both sides emit lines. Osmix's own exporter also makes Polygons and multipolygons, which the bench does not measure.  |
-| Vector tile                 | An MVT of the zoom-14 tile at the center: tagged nodes, and tagged ways clipped to the tile plus a 64-unit buffer.        | The tile SQL uses `MATERIALIZED` CTEs. Inlined, the planner merges the spatial filter with the `ST_AsMVTGeom` filters and scans every node (about 300 ms instead of 5 ms on Seattle). `ST_AsMVT` only accepts 32-bit feature IDs, so DuckDB writes the OSM ID as an `osm_id` property.              |
+| Query | Meaning | Notes |
+| --- | --- | --- |
+| Bbox nodes (S/M/L) | Node IDs inside a square, edges included. The square is 1%, 10%, or 50% of the dataset's shorter side. | `ST_Intersects`. DuckDB's planner uses the RTREE only when the table has at least 8,192 rows (`rtree_index_scan_min_rows`) and it expects under 7.5% of rows to match. On small extracts it scans instead. |
+| Bbox way candidates (S/M/L) | Way IDs whose bbox intersects the square. | `&&` uses the RTREE. `ST_Intersects_Extent` means the same thing but never uses the index. |
+| Bbox ways, exact (S/M/L) | Way IDs whose line touches the square. | `ST_Intersects` on LINESTRINGs. Closed ways are lines, not areas, on both sides. |
+| 5 nearest nodes | The 5 nodes closest to the center by haversine distance, ties broken by lower ID. | DuckDB's RTREE answers filters, not nearest-neighbor queries. A single `ORDER BY ST_Distance_Sphere(...) LIMIT 5` scans every node (about 630 ms on 2.7M nodes). Both engines therefore use the same widening search: a bbox prefilter around a 250 m radius, grown 4× until 5 nodes are inside it. |
+| Ways with `highway=*` | IDs of ways with a `highway` tag. | Osmix uses a reverse tag-key index built at load; DuckDB uses `map_contains`. |
+| Count ways by `highway` | Count of ways per `highway` value. | Included because it favors DuckDB: this is a hash aggregate, what columnar engines are built for. Osmix has no aggregate operators; the bench counts values in JavaScript. |
+| GeoJSON export | One FeatureCollection string: tagged nodes as Points, ways with 2 or more coordinates as LineStrings, tags as properties. | DuckDB returns one feature per row and JavaScript joins them. `string_agg` over the whole collection ran out of memory on a 29 MB extract. `ST_ReadOSM` has no area rules, so both sides emit lines. Osmix's own exporter also makes Polygons and multipolygons, which the bench does not measure. |
+| Vector tile | An MVT of the zoom-14 tile at the center: tagged nodes, and tagged ways clipped to the tile plus a 64-unit buffer. | The tile SQL uses `MATERIALIZED` CTEs. Inlined, the planner merges the spatial filter with the `ST_AsMVTGeom` filters and scans every node (about 300 ms instead of 5 ms on Seattle). `ST_AsMVT` only accepts 32-bit feature IDs, so DuckDB writes the OSM ID as an `osm_id` property. |
 
 ## Threads
 

@@ -11,15 +11,13 @@ These diagnostic rows can request separate R5 checks. Their outcomes are reporte
 
 The Osmix implicit-roundabout and reverse-oneway cases assert declared reachability, required ways, and bounded measurements. Those checks cover their fixture expectations; they do not establish every access or turn-restriction rule. An R5 observation is an additional comparison, not an automatic pass for the Osmix assertion.
 
-The test-only Osmix WALK graph changes highway eligibility and speeds, but the generic
-`RoutingGraph` still applies way-level `oneway` and roundabout direction. R5 WALK observations must be interpreted using their endpoint resolution and explicitly evaluated checks.
+The test-only Osmix WALK graph changes highway eligibility and speeds, but the generic `RoutingGraph` still applies way-level `oneway` and roundabout direction. R5 WALK observations must be interpreted using their endpoint resolution and explicitly evaluated checks.
 
 The synthetic access-aware fixture uses a test-only car filter that rejects `no`/`private` according to `motorcar`, `motor_vehicle`, `vehicle`, then `access` precedence. Its declared forbidden-way and transition checks establish the fixture's detour, without adding conditional access, barriers, or complete vehicle/turn-restriction policy to the default router.
 
 ## 1. Export the inputs and matrix from Osmix
 
-Run from the Osmix repository. Use a fresh temporary directory because R5 creates MapDB sidecar
-files beside each input PBF.
+Run from the Osmix repository. Use a fresh temporary directory because R5 creates MapDB sidecar files beside each input PBF.
 
 ```sh
 OSMIX_DIR="$PWD"
@@ -36,17 +34,14 @@ This opt-in command writes:
 - `oracle-matrix.json`: current Osmix raw, merged, and PBF-reloaded reports.
 - Per-dataset `routing-report.json`, `routing-verification.json`, and GeoJSON evidence. The matrix has `schemaVersion: 2` and includes each dataset's verification summary.
 - `synthetic/`: generated merged and PBF-reloaded synthetic networks and reports.
-- `conflation-property/`: ordinary, property-only, and property-only-reloaded PBFs. Their
-  disconnected WALK topology must remain identical.
-- `conflation-attachment/`: attached and attached-reloaded pedestrian PBFs. Both must expose the
-  newly connected WALK route.
+- `conflation-property/`: ordinary, property-only, and property-only-reloaded PBFs. Their disconnected WALK topology must remain identical.
+- `conflation-attachment/`: attached and attached-reloaded pedestrian PBFs. Both must expose the newly connected WALK route.
 
 The main routing suite writes persistent review artifacts only when `OSMIX_ROUTING_ORACLE_DIR` is set. Exporter regression tests use a temporary directory and remove it afterward; no command auto-updates checked-in expectations. Normal package and CI tests use checked-in Monaco and small generated networks, require no persistent outputs, and do not need a local R5 checkout or the large optional Yakima/Eastern Washington fixtures.
 
 ## 2. Run the same matrix through a local R5 checkout
 
-Run from the R5 repository. The init script adds only a temporary source set and task. Supplying a
-temporary build directory keeps generated R5 build files out of the adjacent checkout.
+Run from the R5 repository. The init script adds only a temporary source set and task. Supplying a temporary build directory keeps generated R5 build files out of the adjacent checkout.
 
 ```sh
 R5_ORACLE_BUILD="$(mktemp -d /tmp/osmix-r5-build.XXXXXX)"
@@ -67,9 +62,7 @@ gradle --no-daemon --init-script \
 
 Use `--offline` when the R5 Gradle dependencies are already cached; omit it when they must be resolved. `testOsmixRoutingOracle` checks endpoint labeling, manifest parsing, and positive/negative assertion cases without loading the matrix. The matrix runner produces one TSV per dataset in `ORACLE_DIR`.
 
-The init script accepts a comma-separated `osmixOracleDatasets` override for the generated
-conflation variants. Run the property-only matrix and attachment matrix separately so each uses its
-matching endpoint expectations:
+The init script accepts a comma-separated `osmixOracleDatasets` override for the generated conflation variants. Run the property-only matrix and attachment matrix separately so each uses its matching endpoint expectations:
 
 ```sh
 gradle --offline --no-daemon --init-script \
@@ -93,13 +86,13 @@ gradle --offline --no-daemon --init-script \
 
 The primary `coordinate_*` results use R5 coordinate-to-edge linking. A requested OSM node ID is retained in `origin_requested_osm_node_id` or `destination_requested_osm_node_id`, but this R5 loading path discards its OSM-node index. Both `*_osm_identity` fields therefore report `unverified` for requested IDs and `not-requested` for coordinate requests. No result from this runner is labeled `exact-osm-node`.
 
-| Vertex resolution                      | Meaning                                                                                                          |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `coordinate`                           | The case requests coordinate linking, without an OSM node identity.                                              |
-| `unique-coordinate-vertex`             | Exactly one retained R5 vertex has the exported coordinate. This does not prove the requested OSM node identity. |
-| `coordinate-fallback-no-vertex`        | No retained vertex has that coordinate; coordinate-to-edge linking may still find a route.                       |
-| `coordinate-fallback-ambiguous-vertex` | Multiple retained vertices share the coordinate; no vertex is selected by guessing.                              |
-| `unresolved-coordinate`                | Coordinates are missing or invalid, so linking cannot be evaluated.                                              |
+| Vertex resolution | Meaning |
+| --- | --- |
+| `coordinate` | The case requests coordinate linking, without an OSM node identity. |
+| `unique-coordinate-vertex` | Exactly one retained R5 vertex has the exported coordinate. This does not prove the requested OSM node identity. |
+| `coordinate-fallback-no-vertex` | No retained vertex has that coordinate; coordinate-to-edge linking may still find a route. |
+| `coordinate-fallback-ambiguous-vertex` | Multiple retained vertices share the coordinate; no vertex is selected by guessing. |
+| `unresolved-coordinate` | Coordinates are missing or invalid, so linking cannot be evaluated. |
 
 The `*_coordinate_vertex_matches` columns give the match count when a requested-node coordinate was scanned; blank means no scan was requested or coordinates were unavailable, rather than zero matches. `coordinate_vertex_*` results are populated only when both requested node endpoints resolve to unique coordinate vertices. They remain coordinate-based observations, separate from the primary coordinate-linked route used for assertions. Ambiguous, missing, and collapsed shape-node cases cannot be promoted to verified OSM node identities.
 
@@ -129,11 +122,11 @@ The focused Osmix routing suites passed 25 tests, including 16 new verification 
 
 The optional local R5 run used checkout `6f3554291d6eef41469610224b4f8a3ee36e7276`, Java 21.0.9, and Gradle 9.3.0. That checkout contained a preexisting generated `src/main/java/geobuf/Geobuf.java` builder-construction change, included in the fresh compilation; no R5 routing source was modified for this run. Its 16 self-test scenarios passed, including coordinate ambiguity, unverified requested IDs, unavailable endpoints, deliberate assertion failures, and zero-distance endpoint evidence. The generated matrices produced these results:
 
-| Matrix             | Datasets | Passed checks | Diagnostic-only rows | Checks evaluated                                                                                                                            |
-| ------------------ | -------: | ------------: | -------------------: | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monaco             |        5 |            10 |                   60 | Per dataset: exclude positive-distance traversal of way `158215187`; exclude adjacent positive-distance way runs `176527122` → `166399477`. |
-| Property copying   |        3 |             3 |                    3 | Per dataset: the coordinate-linked WALK route remains unreachable. CAR remains diagnostic.                                                  |
-| Network attachment |        2 |             2 |                    2 | Per dataset: the coordinate-linked WALK route is reachable. CAR remains diagnostic.                                                         |
+| Matrix | Datasets | Passed checks | Diagnostic-only rows | Checks evaluated |
+| --- | --: | --: | --: | --- |
+| Monaco | 5 | 10 | 60 | Per dataset: exclude positive-distance traversal of way `158215187`; exclude adjacent positive-distance way runs `176527122` → `166399477`. |
+| Property copying | 3 | 3 | 3 | Per dataset: the coordinate-linked WALK route remains unreachable. CAR remains diagnostic. |
+| Network attachment | 2 | 2 | 2 | Per dataset: the coordinate-linked WALK route is reachable. CAR remains diagnostic. |
 
 In total, 15 declared checks passed and 65 rows remained diagnostic-only. None of the declared checks failed or was unavailable/inapplicable. The outside-Monaco diagnostic still had unlinked endpoints and no requested R5 assertion; that row is not a passed reachability check. Requested OSM node identities remained unverified in every R5 result, including unique coordinate matches. Coincident ambiguity and missing coordinates were exercised by the focused regression/self-test cases.
 
@@ -143,37 +136,34 @@ TSV outputs were byte-identical within each matrix's variants. A separate negati
 
 Earlier notes record a 2026-07-21 run against local R5 commit `ac95649c7094bf394b3be43fa523d0fb4447633e` with unrelated existing local changes, and byte-identical TSVs for the five Monaco variants. The previous runner did not verify the manifest's OSM node IDs or assert access/restriction path legality. Its former “exact-vertex” column was selected by a unique coordinate match; it is relabeled below. These values are historical observations, not current assertion results or a CI golden.
 
-| Case                                | Mode | Coordinate distance | Duration | Coordinate-selected vertex result |
-| ----------------------------------- | ---- | ------------------: | -------: | --------------------------------- |
-| `monaco-short-drive`                | CAR  |           254.162 m |     19 s | n/a                               |
-| `monaco-short-walk`                 | WALK |           254.162 m |    196 s | n/a                               |
-| `monaco-cross-town-drive`           | CAR  |         5,690.595 m |  1,166 s | n/a                               |
-| `monaco-streets-and-steps-walk`     | WALK |           459.287 m |    359 s | n/a                               |
-| `monaco-oneway-forward`             | CAR  |            48.672 m |     46 s | 34.200 m / 4 s                    |
-| `monaco-oneway-reverse`             | CAR  |           737.016 m |    204 s | 124.167 m / 103 s                 |
-| `monaco-reverse-oneway-legal`       | CAR  |            12.456 m |     99 s | n/a                               |
-| `monaco-reverse-oneway-detour`      | CAR  |            23.473 m |    108 s | n/a                               |
-| `monaco-implicit-roundabout-oneway` | CAR  |            73.007 m |    123 s | n/a                               |
-| `monaco-motor-vehicle-access`       | CAR  |           215.600 m |     50 s | unreachable                       |
-| `monaco-no-left-turn-restriction`   | CAR  |           490.496 m |    277 s | 288.450 m / 134 s                 |
-| `monaco-tunnel-layer-regression`    | CAR  |            21.771 m |    106 s | n/a                               |
-| `monaco-reachability-regression`    | CAR  |             7.148 m |     95 s | n/a                               |
+| Case | Mode | Coordinate distance | Duration | Coordinate-selected vertex result |
+| --- | --- | --: | --: | --- |
+| `monaco-short-drive` | CAR | 254.162 m | 19 s | n/a |
+| `monaco-short-walk` | WALK | 254.162 m | 196 s | n/a |
+| `monaco-cross-town-drive` | CAR | 5,690.595 m | 1,166 s | n/a |
+| `monaco-streets-and-steps-walk` | WALK | 459.287 m | 359 s | n/a |
+| `monaco-oneway-forward` | CAR | 48.672 m | 46 s | 34.200 m / 4 s |
+| `monaco-oneway-reverse` | CAR | 737.016 m | 204 s | 124.167 m / 103 s |
+| `monaco-reverse-oneway-legal` | CAR | 12.456 m | 99 s | n/a |
+| `monaco-reverse-oneway-detour` | CAR | 23.473 m | 108 s | n/a |
+| `monaco-implicit-roundabout-oneway` | CAR | 73.007 m | 123 s | n/a |
+| `monaco-motor-vehicle-access` | CAR | 215.600 m | 50 s | unreachable |
+| `monaco-no-left-turn-restriction` | CAR | 490.496 m | 277 s | 288.450 m / 134 s |
+| `monaco-tunnel-layer-regression` | CAR | 21.771 m | 106 s | n/a |
+| `monaco-reachability-regression` | CAR | 7.148 m | 95 s | n/a |
 
 The last two cases assert Osmix node-to-node topology. The earlier R5 run had no retained coordinate vertex for one endpoint in each case; coordinate linking could choose a nearby level. Its distances cannot be substituted for the Osmix node-ID expectations. Raw/merged equality here records stability of those coordinate-linked observations, not verified endpoint identity or route legality.
 
 ## Historical synthetic conflation observations
 
-The same 2026-07-21 R5 checkout was recorded for the explicit 1-meter conflation variants. The
-ordinary fixture contains two aligned footway components whose endpoints are about 0.56 meters
-apart. Property transfer changes only a selected `name`; network attachment rewrites the first
-imported way reference to the preserved base endpoint.
+The same 2026-07-21 R5 checkout was recorded for the explicit 1-meter conflation variants. The ordinary fixture contains two aligned footway components whose endpoints are about 0.56 meters apart. Property transfer changes only a selected `name`; network attachment rewrites the first imported way reference to the preserved base endpoint.
 
-| Variant                             | WALK reachable | Coordinate result | Coordinate-selected vertex result |
-| ----------------------------------- | -------------- | ----------------: | --------------------------------: |
-| ordinary direct merge               | no             |               n/a |                               n/a |
-| property transfer                   | no             |               n/a |                               n/a |
-| property transfer after PBF reload  | no             |               n/a |                               n/a |
-| network attachment                  | yes            | 222.244 m / 237 s |                 222.245 m / 240 s |
-| network attachment after PBF reload | yes            | 222.244 m / 237 s |                 222.245 m / 240 s |
+| Variant | WALK reachable | Coordinate result | Coordinate-selected vertex result |
+| --- | --- | --: | --: |
+| ordinary direct merge | no | n/a | n/a |
+| property transfer | no | n/a | n/a |
+| property transfer after PBF reload | no | n/a | n/a |
+| network attachment | yes | 222.244 m / 237 s | 222.245 m / 240 s |
+| network attachment after PBF reload | yes | 222.244 m / 237 s | 222.245 m / 240 s |
 
 Earlier notes record byte-identical property-side TSVs and byte-identical attachment-side TSVs. Osmix separately asserts that attachment changes WALK from two components to one while its CAR graph is unchanged. The recorded `osmium check-refs` result was zero missing way-node references for these PBFs; reference integrity is a separate check from route legality. The previous R5 runner did not assert OSM node identity or path restrictions for these observations.

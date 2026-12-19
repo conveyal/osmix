@@ -31,13 +31,10 @@ Use this checklist for the manual large-file acceptance run. Do not add this fix
 - [x] Confirm Auto selects **View** and reports the all-node-size selection reason.
 - [x] Confirm capabilities report tagged nodes, ways, and relations as available.
 - [x] Confirm capabilities report the all-node index as unavailable.
-- [x] Confirm loading completes with exactly `133,881,054` nodes, `11,335,128` ways, and
-      `233,762` relations.
+- [x] Confirm loading completes with exactly `133,881,054` nodes, `11,335,128` ways, and `233,762` relations.
 - [x] Confirm the browser console contains no uncaught allocation, transfer, or worker errors.
 - [x] Confirm the loading path does not create a contiguous input buffer approximately the size of the PBF.
-- [x] Confirm persistence is not offered when the exact transfer size exceeds the available IndexedDB quota.
-      The headless browser supplied a 10,737,420,862-byte quota, so Save was correctly offered there; the
-      exact 2 GiB-quota rejection is covered by `tests/storage-utils.test.ts`.
+- [x] Confirm persistence is not offered when the exact transfer size exceeds the available IndexedDB quota. The headless browser supplied a 10,737,420,862-byte quota, so Save was correctly offered there; the exact 2 GiB-quota rejection is covered by `tests/storage-utils.test.ts`.
 
 ## Functional acceptance
 
@@ -50,8 +47,7 @@ Use this checklist for the manual large-file acceptance run. Do not add this fix
 - [x] Confirm an all-node-dependent control is disabled and explains that Full is required.
 - [x] Confirm the disabled control offers a reload using Full rather than building the index lazily.
 
-Australia-scale merge, deduplication, complete/smart extraction, and routing are outside this acceptance run.
-Do not attempt Full merely to complete this checklist.
+Australia-scale merge, deduplication, complete/smart extraction, and routing are outside this acceptance run. Do not attempt Full merely to complete this checklist.
 
 ## Observed diagnostics
 
@@ -59,8 +55,7 @@ Fill these fields from the load diagnostics after the run:
 
 - Requested profile: **Auto**
 - Selected profile: **View**
-- Selection reason(s): **511 MiB all-node index exceeds 256 MiB; Full's 5,343 MiB projected peak
-  exceeds 4,096 MiB; View's 4,832 MiB projected peak exceeds the advisory 4,096 MiB guideline**
+- Selection reason(s): **511 MiB all-node index exceeds 256 MiB; Full's 5,343 MiB projected peak exceeds 4,096 MiB; View's 4,832 MiB projected peak exceeds the advisory 4,096 MiB guideline**
 - Resident typed-buffer bytes: **4,543,651,992**
 - Projected typed-buffer peak bytes: **5,066,657,884**
 - Largest planned allocation bytes: **536,870,912**
@@ -81,9 +76,5 @@ Fill these fields from the load diagnostics after the run:
 ## Outcome
 
 - Result: **pass**
-- Observed peak browser memory, if available: **9,340,837,331 bytes reported after loading by
-  `performance.measureUserAgentSpecificMemory()`**. Chromium attributed the shared backing buffers to
-  both the Window and worker, so this is not a physical-memory peak; modeled resident typed buffers were
-  4,543,651,992 bytes.
-- Notes or separately scoped blockers: **No acceptance blocker. Growth beyond the current `2^27`
-  Float64 ID-capacity boundary and the remaining full-copy merge architecture stay separately scoped.**
+- Observed peak browser memory, if available: **9,340,837,331 bytes reported after loading by `performance.measureUserAgentSpecificMemory()`**. Chromium attributed the shared backing buffers to both the Window and worker, so this is not a physical-memory peak; modeled resident typed buffers were 4,543,651,992 bytes.
+- Notes or separately scoped blockers: **No acceptance blocker. Growth beyond the current `2^27` Float64 ID-capacity boundary and the remaining full-copy merge architecture stay separately scoped.**

@@ -8,18 +8,18 @@ The monorepo mixes the published library (~19 `@osmix/*` packages) with heavy, f
 
 ## Decisions
 
-| Topic                   | Decision                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Consumption             | New repos depend on **published** npm versions only                                                                                                           |
-| API contract            | Extracted repos import `osmix` facade + converter packages (`vt`, `shortbread`, `raster`, …); never `core`/`load`/`json`/`pbf`. Widen the facade where needed |
-| `@osmix/shortbread` pkg | **Stays** in core repo; only the server app moves                                                                                                             |
-| Private UI pkgs         | `ui`, `app-core`, `app-components` move to `apps`, stay private                                                                                               |
-| www                     | Stays; add docs/API reference + a small standalone viewer built on `maplibre-gl` + `osmix` (no shared UI packages)                                            |
-| Fixtures                | Publish `@osmix/test-utils` bundling small fixtures only                                                                                                      |
-| Tooling                 | New published `@osmix/config` (tsconfig/oxlint/oxfmt presets); tsconfig presets move out of `@osmix/shared`                                                   |
-| History                 | New repos start fresh (pointer commit to source SHA)                                                                                                          |
-| Bench                   | Renamed `duckdb-comparison`; compares published releases only                                                                                                 |
-| Apps/CLI move gate      | Owner's judgement once library churn slows                                                                                                                    |
+| Topic | Decision |
+| --- | --- |
+| Consumption | New repos depend on **published** npm versions only |
+| API contract | Extracted repos import `osmix` facade + converter packages (`vt`, `shortbread`, `raster`, …); never `core`/`load`/`json`/`pbf`. Widen the facade where needed |
+| `@osmix/shortbread` pkg | **Stays** in core repo; only the server app moves |
+| Private UI pkgs | `ui`, `app-core`, `app-components` move to `apps`, stay private |
+| www | Stays; add docs/API reference + a small standalone viewer built on `maplibre-gl` + `osmix` (no shared UI packages) |
+| Fixtures | Publish `@osmix/test-utils` bundling small fixtures only |
+| Tooling | New published `@osmix/config` (tsconfig/oxlint/oxfmt presets); tsconfig presets move out of `@osmix/shared` |
+| History | New repos start fresh (pointer commit to source SHA) |
+| Bench | Renamed `duckdb-comparison`; compares published releases only |
+| Apps/CLI move gate | Owner's judgement once library churn slows |
 
 Target repos (org `osmix-dev`):
 

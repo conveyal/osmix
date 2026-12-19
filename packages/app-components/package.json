@@ -23,7 +23,6 @@
     "@types/geojson": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "typescript": "catalog:",
     "vite": "catalog:"
   },
   "peerDependencies": {

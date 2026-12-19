@@ -15,9 +15,7 @@
 
 ### Patch Changes
 
-- 9ec9dbc: Add an OpenTUI Three.js WebGPU vector backend, with terminal-pixel output through Kitty Graphics or
-  Sixel when supported, while retaining quadrant and raster compatibility fallbacks. The
-  `OSMIX_CLI_RENDERER` environment variable selects or requires a backend.
+- 9ec9dbc: Add an OpenTUI Three.js WebGPU vector backend, with terminal-pixel output through Kitty Graphics or Sixel when supported, while retaining quadrant and raster compatibility fallbacks. The `OSMIX_CLI_RENDERER` environment variable selects or requires a backend.
 - 66eb7cd: **Breaking:** remove the deprecated `buildSpatialIndexes` load option. Choose spatial indexes with `loadProfile` (`"auto"`, `"full"`, or `"view"`) or, for an exact selection, `spatialIndexes`. For example, `buildSpatialIndexes: ["way", "relation"]` becomes `spatialIndexes: { nodes: [], ways: true, relations: true }`.
 - 891dd68: Add the interactive `osmix` terminal map viewer and standalone release executables.
 - Updated dependencies [303ca75]

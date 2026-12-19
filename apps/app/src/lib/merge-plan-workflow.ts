@@ -173,7 +173,7 @@ export function planReasonLabel(reason: string) {
 }
 
 /** Whether a proposal takes a decision: direct changes are what the patch says. */
-export function isDecidable(proposal: PlanProposal) {
+export function isDecidable(proposal: PlanProposal): boolean {
   return proposal.kind !== "add" && proposal.kind !== "same-id-replace";
 }
 

@@ -26,8 +26,7 @@ const buildings = osm.ways.search("building");
 
 ## How It Works
 
-This package uses [shpjs](https://github.com/calvinmetcalf/shapefile-js) to parse Shapefiles.
-The library automatically:
+This package uses [shpjs](https://github.com/calvinmetcalf/shapefile-js) to parse Shapefiles. The library automatically:
 
 - Extracts Shapefile components (`.shp`, `.dbf`, `.prj`) from ZIP archives
 - Projects coordinates to WGS84 (lat/lon)

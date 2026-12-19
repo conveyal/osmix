@@ -6,12 +6,12 @@ This page lists the size limits of Osmix and the memory that a dataset uses. The
 
 Osmix keeps the full dataset in memory in your browser. Memory, not disk, sets the largest file that you can open.
 
-| PBF file size    | Example                   | What to expect                                                                                            |
-| ---------------- | ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Less than 100 MB | A city or a small country | Loads in seconds with all features.                                                                       |
-| 100 MB to 500 MB | A large region or country | Loads with all features on most computers with 8 GB of memory or more.                                    |
-| 500 MB to 1 GB   | Australia (908 MB)        | Loads in **View** mode. Merge, routing and complete extracts are off. A computer with 16 GB is necessary. |
-| More than 1 GB   | Italy (2.2 GB), Planet    | Not supported in the browser. Cut a smaller extract first.                                                |
+| PBF file size | Example | What to expect |
+| --- | --- | --- |
+| Less than 100 MB | A city or a small country | Loads in seconds with all features. |
+| 100 MB to 500 MB | A large region or country | Loads with all features on most computers with 8 GB of memory or more. |
+| 500 MB to 1 GB | Australia (908 MB) | Loads in **View** mode. Merge, routing and complete extracts are off. A computer with 16 GB is necessary. |
+| More than 1 GB | Italy (2.2 GB), Planet | Not supported in the browser. Cut a smaller extract first. |
 
 Rules of thumb:
 
@@ -45,13 +45,13 @@ The values are exported as `AUTO_LOAD_PROFILE_LIMITS`. The [app README](../apps/
 
 We measured these values on 29 September 2026. Each dataset was loaded with the Full profile in Node 24, and the routing graph used the default highway filter. "Typed memory" is the total size of all typed-array buffers after the load.
 
-| Fixture                     |       PBF |       Nodes |       Ways | Relations | Typed memory | Typed ÷ PBF | Routing graph |
-| --------------------------- | --------: | ----------: | ---------: | --------: | -----------: | ----------: | ------------: |
-| `spokane.osm.pbf`           |     9 MiB |   1,245,098 |    164,237 |     1,434 |       52 MiB |        5.6× |         9 MiB |
-| `seattle.osm.pbf`           |    28 MiB |   2,658,358 |    533,675 |     7,513 |      143 MiB |        5.1× |        62 MiB |
-| `montenegro-250101.osm.pbf` |    29 MiB |   3,915,383 |    321,330 |     5,501 |      133 MiB |        4.6× |        47 MiB |
-| `australia-260716.osm.pbf`  |   909 MiB | 133,881,054 | 11,335,128 |   233,762 |    4,844 MiB |        5.3× |     1,023 MiB |
-| `italy-260716.osm.pbf`      | 2,109 MiB | 273,574,591 | 30,487,361 |   596,945 |   10,539 MiB |        5.0× |     2,031 MiB |
+| Fixture | PBF | Nodes | Ways | Relations | Typed memory | Typed ÷ PBF | Routing graph |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| `spokane.osm.pbf` | 9 MiB | 1,245,098 | 164,237 | 1,434 | 52 MiB | 5.6× | 9 MiB |
+| `seattle.osm.pbf` | 28 MiB | 2,658,358 | 533,675 | 7,513 | 143 MiB | 5.1× | 62 MiB |
+| `montenegro-250101.osm.pbf` | 29 MiB | 3,915,383 | 321,330 | 5,501 | 133 MiB | 4.6× | 47 MiB |
+| `australia-260716.osm.pbf` | 909 MiB | 133,881,054 | 11,335,128 | 233,762 | 4,844 MiB | 5.3× | 1,023 MiB |
+| `italy-260716.osm.pbf` | 2,109 MiB | 273,574,591 | 30,487,361 | 596,945 | 10,539 MiB | 5.0× | 2,031 MiB |
 
 For Australia:
 
@@ -67,15 +67,15 @@ A PBF file uses about 7 to 11 bytes for each node. Use this value to estimate th
 
 These values are for data after a load, with sorted IDs as in a standard PBF file.
 
-| Entity                    | Bytes                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------- |
-| Node                      | 16 (ID and coordinates), plus 4 in the all-node spatial index                     |
-| Tagged node               | Add 4, plus 4 in the tagged-node spatial index                                    |
-| Way                       | About 82 (ID, ref offsets, bounding box, spatial index), plus 4 for each node ref |
-| Relation                  | About 82, plus 13 for each member                                                 |
-| Tag (key and value)       | 12                                                                                |
-| Way ref to a missing node | Add 12                                                                            |
-| Unique string             | 6, plus its UTF-8 length                                                          |
+| Entity | Bytes |
+| --- | --- |
+| Node | 16 (ID and coordinates), plus 4 in the all-node spatial index |
+| Tagged node | Add 4, plus 4 in the tagged-node spatial index |
+| Way | About 82 (ID, ref offsets, bounding box, spatial index), plus 4 for each node ref |
+| Relation | About 82, plus 13 for each member |
+| Tag (key and value) | 12 |
+| Way ref to a missing node | Add 12 |
+| Unique string | 6, plus its UTF-8 length |
 
 Unsorted IDs add 12 bytes for each entity.
 
@@ -91,18 +91,18 @@ The peak during a load is higher than these values for three reasons:
 
 These limits come from the typed-array layout in `@osmix/core`. When an entity or a dataset goes past a checked limit, Osmix throws `OsmCapacityError`.
 
-| Limit                                      | Value                                       | When exceeded                 | Source                      |
-| ------------------------------------------ | ------------------------------------------- | ----------------------------- | --------------------------- |
-| Node refs in one way                       | 65,535 (`MAX_WAY_REFS`)                     | `OsmCapacityError`            | `ways.ts` (`Uint16`)        |
-| Members in one relation                    | 65,535 (`MAX_RELATION_MEMBERS`)             | `OsmCapacityError`            | `relations.ts` (`Uint16`)   |
-| UTF-8 bytes in one string (tag, role)      | 65,535 (`MAX_STRING_BYTES`)                 | `OsmCapacityError`            | `stringtable.ts` (`Uint16`) |
-| Total way refs in a dataset                | 4,294,967,295                               | `OsmCapacityError`            | `ways.ts` (`Uint32`)        |
-| Total relation members in a dataset        | 4,294,967,295                               | `OsmCapacityError`            | `relations.ts` (`Uint32`)   |
-| Total string bytes in a dataset            | 4,294,967,295                               | `OsmCapacityError`            | `stringtable.ts` (`Uint32`) |
-| Entities of one type                       | Less than 2^32                              | Buffer allocation fails first | `ids.ts` (`Uint32` indexes) |
-| Entity IDs                                 | Exact to ±2^53. Negative IDs are permitted. | —                             | `ids.ts` (`Float64`)        |
-| Coordinate precision                       | 1e-7 degrees (about 1.1 cm)                 | —                             | `nodes.ts` (`Int32`)        |
-| Relation nesting depth (extract, geometry) | 10                                          | Deeper members are ignored    | `relations.ts`              |
+| Limit | Value | When exceeded | Source |
+| --- | --- | --- | --- |
+| Node refs in one way | 65,535 (`MAX_WAY_REFS`) | `OsmCapacityError` | `ways.ts` (`Uint16`) |
+| Members in one relation | 65,535 (`MAX_RELATION_MEMBERS`) | `OsmCapacityError` | `relations.ts` (`Uint16`) |
+| UTF-8 bytes in one string (tag, role) | 65,535 (`MAX_STRING_BYTES`) | `OsmCapacityError` | `stringtable.ts` (`Uint16`) |
+| Total way refs in a dataset | 4,294,967,295 | `OsmCapacityError` | `ways.ts` (`Uint32`) |
+| Total relation members in a dataset | 4,294,967,295 | `OsmCapacityError` | `relations.ts` (`Uint32`) |
+| Total string bytes in a dataset | 4,294,967,295 | `OsmCapacityError` | `stringtable.ts` (`Uint32`) |
+| Entities of one type | Less than 2^32 | Buffer allocation fails first | `ids.ts` (`Uint32` indexes) |
+| Entity IDs | Exact to ±2^53. Negative IDs are permitted. | — | `ids.ts` (`Float64`) |
+| Coordinate precision | 1e-7 degrees (about 1.1 cm) | — | `nodes.ts` (`Int32`) |
+| Relation nesting depth (extract, geometry) | 10 | Deeper members are ignored | `relations.ts` |
 
 OSM itself limits a way to 2,000 nodes and a tag value to 255 characters. Thus, the per-entity limits apply only to data from other sources, for example GeoJSON.
 

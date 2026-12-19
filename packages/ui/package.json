@@ -24,8 +24,7 @@
   "devDependencies": {
     "@osmix/shared": "workspace:*",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "typescript": "catalog:"
+    "@types/react-dom": "catalog:"
   },
   "peerDependencies": {
     "@base-ui/react": "catalog:",

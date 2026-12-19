@@ -70,14 +70,14 @@ const dataBytes = await osmBlockToPbfBlobBytes(primitiveBlock);
 
 ### Reading
 
-| Export                                | Description                                                          |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| `readOsmPbf(data)`                    | Parse PBF from buffer/stream/iterable into header + blocks generator |
-| `OsmPbfBytesToBlocksTransformStream`  | TransformStream: raw bytes → header/primitive blocks                 |
-| `createOsmPbfBlobGenerator()`         | Stateful parser that extracts compressed blobs from byte chunks      |
-| `osmPbfBlobsToBlocksGenerator(blobs)` | Async generator: compressed blobs → typed blocks                     |
-| `readOsmHeaderBlock(blob)`            | Decompress and parse a header blob                                   |
-| `readOsmPrimitiveBlock(blob)`         | Decompress and parse a primitive blob                                |
+| Export | Description |
+| --- | --- |
+| `readOsmPbf(data)` | Parse PBF from buffer/stream/iterable into header + blocks generator |
+| `OsmPbfBytesToBlocksTransformStream` | TransformStream: raw bytes → header/primitive blocks |
+| `createOsmPbfBlobGenerator()` | Stateful parser that extracts compressed blobs from byte chunks |
+| `osmPbfBlobsToBlocksGenerator(blobs)` | Async generator: compressed blobs → typed blocks |
+| `readOsmHeaderBlock(blob)` | Decompress and parse a header blob |
+| `readOsmPrimitiveBlock(blob)` | Decompress and parse a primitive blob |
 
 ### Writing
 
@@ -92,13 +92,13 @@ const dataBytes = await osmBlockToPbfBlobBytes(primitiveBlock);
 
 ### Types
 
-| Export                                      | Description                                            |
-| ------------------------------------------- | ------------------------------------------------------ |
-| `OsmPbfHeaderBlock`                         | Parsed header with required/optional features and bbox |
-| `OsmPbfBlock`                               | Parsed primitive block with string table and groups    |
-| `OsmPbfGroup`                               | Primitive group containing nodes, ways, or relations   |
-| `OsmPbfDenseNodes`                          | Delta-encoded dense node format                        |
-| `OsmPbfWay`, `OsmPbfRelation`, `OsmPbfNode` | Raw entity structures                                  |
+| Export | Description |
+| --- | --- |
+| `OsmPbfHeaderBlock` | Parsed header with required/optional features and bbox |
+| `OsmPbfBlock` | Parsed primitive block with string table and groups |
+| `OsmPbfGroup` | Primitive group containing nodes, ways, or relations |
+| `OsmPbfDenseNodes` | Delta-encoded dense node format |
+| `OsmPbfWay`, `OsmPbfRelation`, `OsmPbfNode` | Raw entity structures |
 
 ### Constants
 
