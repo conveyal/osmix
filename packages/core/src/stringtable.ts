@@ -68,12 +68,14 @@ export default class StringTable {
 
   /**
    * Get transferable objects for passing to another thread.
+   *
+   * Compacts any column that has spare capacity, so the receiver sees exactly the stored strings.
    */
   transferables(): StringTableTransferables {
     return {
-      bytes: this.bytes.array.buffer,
-      start: this.start.array.buffer,
-      count: this.count.array.buffer,
+      bytes: this.bytes.exactBuffer(),
+      start: this.start.exactBuffer(),
+      count: this.count.exactBuffer(),
     };
   }
 

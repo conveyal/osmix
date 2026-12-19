@@ -289,8 +289,10 @@ export class Ids {
   /**
    * Get transferable buffers for passing to another thread.
    * @returns Serializable representation of this index.
+   * @throws If the index has not been built: the receiver treats the buffers as a built index.
    */
   transferables(): IdsTransferables {
+    if (!this.indexBuilt) throw Error("ID index must be built before transfer.");
     const base: IdsTransferables = {
       ids: this.ids.array.buffer,
       anchors: this.anchors.buffer,

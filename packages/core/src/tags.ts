@@ -344,8 +344,10 @@ export class Tags {
 
   /**
    * Get transferable objects for passing to another thread.
+   * @throws If the index has not been built: the receiver treats the buffers as a built index.
    */
   transferables(): TagsTransferables {
+    if (!this.indexBuilt) throw Error("Tag index must be built before transfer.");
     return {
       tagEntityCount: this.entityCount,
       taggedEntityBits: this.taggedEntityBits.buffer,
