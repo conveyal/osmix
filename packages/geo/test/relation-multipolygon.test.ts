@@ -99,6 +99,73 @@ describe("relation-multipolygon", () => {
       // Only the closed ring should be included
       expect(rings.length).toBeGreaterThanOrEqual(1);
     });
+
+    // Regressions found by a TLA-ts model of connectWaysToRings.
+    const ids = (rings: OsmWay[][]) => rings.map((ring) => ring.map((way) => way.id));
+
+    it("keeps a closed way when an open way touches it", () => {
+      const closed: OsmWay = { id: 1, refs: [1, 2, 3, 1] };
+      const open: OsmWay = { id: 3, refs: [1, 2] };
+
+      expect(ids(connectWaysToRings([closed, open]))).toEqual([[1]]);
+      expect(ids(connectWaysToRings([open, closed]))).toEqual([[1]]);
+    });
+
+    it("keeps rings that touch at a node apart", () => {
+      const a: OsmWay = { id: 1, refs: [1, 2, 3, 1] };
+      const b: OsmWay = { id: 2, refs: [1, 4, 5, 1] };
+      const c: OsmWay = { id: 3, refs: [2, 6] };
+      const d: OsmWay = { id: 4, refs: [6, 2] };
+
+      expect(ids(connectWaysToRings([a, b]))).toEqual([[1], [2]]);
+      expect(
+        ids(connectWaysToRings([{ id: 5, refs: [1, 2] }, { id: 6, refs: [2, 1] }, c, d])),
+      ).toEqual([
+        [5, 6],
+        [3, 4],
+      ]);
+    });
+
+    it("assembles a ring past an open way that branches off it", () => {
+      const a: OsmWay = { id: 3, refs: [1, 2] };
+      const branch: OsmWay = { id: 7, refs: [2, 9] };
+      const b: OsmWay = { id: 4, refs: [2, 1] };
+
+      expect(ids(connectWaysToRings([a, branch, b]))).toEqual([[3, 4]]);
+      expect(ids(connectWaysToRings([branch, a, b]))).toEqual([[3, 4]]);
+    });
+
+    it("backtracks past a junction that leads to a dead end", () => {
+      // 1-2, then 2-3 and 2-4 both connect; only 2-4 leads back to 1. 3-5 and 5-3 form a loop
+      // that is not a ring through node 1, so pruning dangling ways alone does not remove 2-3.
+      const ways: OsmWay[] = [
+        { id: 1, refs: [1, 2] },
+        { id: 2, refs: [2, 3] },
+        { id: 3, refs: [3, 5] },
+        { id: 4, refs: [5, 3] },
+        { id: 5, refs: [2, 4] },
+        { id: 6, refs: [4, 1] },
+      ];
+
+      expect(ids(connectWaysToRings(ways))).toEqual([
+        [1, 5, 6],
+        [3, 4],
+      ]);
+    });
+
+    it("connects a large ring in shuffled member order", () => {
+      const n = 5000;
+      const ways: OsmWay[] = Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        refs: [i, (i + 1) % n],
+      }));
+      ways.reverse();
+
+      const rings = connectWaysToRings(ways);
+
+      expect(rings).toHaveLength(1);
+      expect(rings[0]).toHaveLength(n);
+    });
   });
 
   describe("buildRelationRings", () => {
