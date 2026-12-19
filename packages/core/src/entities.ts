@@ -173,13 +173,18 @@ export abstract class Entities<T extends OsmEntity> {
   addEntity(id: number, tags: number[], values: number[]): number;
   addEntity(id: number, tags: OsmTags): number;
   addEntity(id: number, tags: OsmTags | number[], values?: number[]): number {
-    const entityIndex = this.ids.add(id);
     if (Array.isArray(tags)) {
+      // Validate before `ids.add`, so a rejected entity leaves no ID without tags.
       if (values === undefined) throw Error("Values are required when tags is an array");
+      if (tags.length !== values.length) {
+        throw Error("Tag keys and values must have equal length.");
+      }
+      const entityIndex = this.ids.add(id);
       this.tags.addTagKeysAndValues(entityIndex, tags, values);
-    } else {
-      this.tags.addTags(entityIndex, tags);
+      return entityIndex;
     }
+    const entityIndex = this.ids.add(id);
+    this.tags.addTags(entityIndex, tags);
     return entityIndex;
   }
 
