@@ -206,11 +206,13 @@ export function writePrimitiveBlock(obj: OsmPbfBlock, pbf: PbfWriter) {
       pbf.writeMessage(2, writePrimitiveGroup, item);
     }
   }
+  // The reader stores these as floats (1e9 / granularity, nanodegrees * 1e-9). Round them back
+  // to the file's integers: the varint writer truncates, so 30.999… would be written as 30.
   if (obj.granularity != null && obj.granularity !== 1e7) {
-    pbf.writeVarintField(17, 1e9 / obj.granularity);
+    pbf.writeVarintField(17, Math.round(1e9 / obj.granularity));
   }
-  if (obj.lat_offset) pbf.writeVarintField(19, obj.lat_offset / 1e-9);
-  if (obj.lon_offset) pbf.writeVarintField(20, obj.lon_offset / 1e-9);
+  if (obj.lat_offset) pbf.writeVarintField(19, Math.round(obj.lat_offset / 1e-9));
+  if (obj.lon_offset) pbf.writeVarintField(20, Math.round(obj.lon_offset / 1e-9));
   if (obj.date_granularity != null && obj.date_granularity !== 1000) {
     pbf.writeVarintField(18, obj.date_granularity);
   }
