@@ -54,4 +54,18 @@ describe("encode round trip", () => {
     });
     expect(1e9 / (read.granularity ?? 1e7)).toBeCloseTo(granularity, 9);
   });
+
+  it("reads back a deleted way's visible: false", async () => {
+    const read = await roundTripBlock({
+      stringtable: [],
+      primitivegroup: [
+        {
+          nodes: [],
+          ways: [{ id: 1, keys: [], vals: [], refs: [1, 1], info: { version: 2, visible: false } }],
+          relations: [],
+        },
+      ],
+    });
+    expect(read.primitivegroup[0]?.ways[0]?.info?.visible).toBe(false);
+  });
 });

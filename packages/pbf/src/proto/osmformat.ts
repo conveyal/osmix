@@ -301,7 +301,8 @@ function writeInfo(obj: OsmPbfInfo, pbf: PbfWriter) {
   if (obj.changeset) pbf.writeVarintField(3, obj.changeset);
   if (obj.uid) pbf.writeVarintField(4, obj.uid);
   if (obj.user_sid) pbf.writeVarintField(5, obj.user_sid);
-  if (obj.visible) pbf.writeBooleanField(6, obj.visible);
+  // A missing visible field reads as true, so false must be written to survive.
+  if (obj.visible != null) pbf.writeBooleanField(6, obj.visible);
 }
 
 /**
