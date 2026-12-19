@@ -90,14 +90,11 @@ if (nearest) {
 
 Ways with a ref to a node that is not in the dataset (for example, after a bbox extract) keep their other segments. The segments that touch the missing node are not added.
 
-Way directionality is currently graph-wide: custom filters can select pedestrian ways, but they
-do not disable `oneway` or implicit roundabout direction. A custom filter does not supply a complete pedestrian or turn-restriction policy. The [optional local R5 comparison](../osmix/test/r5/README.md) evaluates declared fixture checks against a specific R5 checkout; coordinate linking and diagnostic observations do not establish complete modal legality.
+Way directionality is currently graph-wide: custom filters can select pedestrian ways, but they do not disable `oneway` or implicit roundabout direction. A custom filter does not supply a complete pedestrian or turn-restriction policy. The [optional local R5 comparison](../osmix/test/r5/README.md) evaluates declared fixture checks against a specific R5 checkout; coordinate linking and diagnostic observations do not establish complete modal legality.
 
 #### Way direction
 
-Graph construction and exact/fuzzy way matching share `normalizedWayDirection(tags)`, available from
-`osmix` or `@osmix/types/way-direction`. It returns `OsmWayDirection`: `forward`, `reverse`, `both`, or
-`unsupported`. Forward follows the way's ordered node references; reverse travels against that order.
+Graph construction and exact/fuzzy way matching share `normalizedWayDirection(tags)`, available from `osmix` or `@osmix/types/way-direction`. It returns `OsmWayDirection`: `forward`, `reverse`, `both`, or `unsupported`. Forward follows the way's ordered node references; reverse travels against that order.
 
 | `oneway` value                              | Normalized direction             |
 | ------------------------------------------- | -------------------------------- |
@@ -108,9 +105,7 @@ Graph construction and exact/fuzzy way matching share `normalizedWayDirection(ta
 | Absent or empty, on other ways              | `both`                           |
 | Any other nonempty value                    | `unsupported`                    |
 
-One-way aliases are case-insensitive, and numeric values normalize like their string equivalents. Values
-are not trimmed: `" yes "` is unsupported. The roundabout implication requires the literal
-`junction=roundabout` value.
+One-way aliases are case-insensitive, and numeric values normalize like their string equivalents. Values are not trimmed: `" yes "` is unsupported. The roundabout implication requires the literal `junction=roundabout` value.
 
 ```ts check-docs
 import { normalizedWayDirection } from "osmix";
@@ -119,16 +114,9 @@ const direction = normalizedWayDirection({ junction: "roundabout", oneway: "0" }
 console.log(direction); // "both"
 ```
 
-Unsupported values such as `reversible` and `alternating` prevent exact or fuzzy way matching from treating
-two ways as direction-equivalent, even when their values are identical. The routing graph retains its existing
-approximation for such values: forward on roundabouts and both directions on other ways. This fallback does
-not model their actual rules. Conditional, time-dependent, lane-specific, and mode-specific one-way rules are
-not evaluated by this normalization.
+Unsupported values such as `reversible` and `alternating` prevent exact or fuzzy way matching from treating two ways as direction-equivalent, even when their values are identical. The routing graph retains its existing approximation for such values: forward on roundabouts and both directions on other ways. This fallback does not model their actual rules. Conditional, time-dependent, lane-specific, and mode-specific one-way rules are not evaluated by this normalization.
 
-Fuzzy matching also needs a reliable geometry orientation before comparing one-way travel. It blocks one-way
-candidates whose endpoints fit equally well in either order, including closed one-way loops. This matching
-limit does not change their routing graph: graph edges always follow the stored references and normalized
-tag direction.
+Fuzzy matching also needs a reliable geometry orientation before comparing one-way travel. It blocks one-way candidates whose endpoints fit equally well in either order, including closed one-way loops. This matching limit does not change their routing graph: graph edges always follow the stored references and normalized tag direction.
 
 #### Serialization (Web Worker support)
 

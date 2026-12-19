@@ -22,25 +22,25 @@ Layering (low → high):
 
 `@osmix/types` + `@osmix/geo` + `@osmix/shared` → `@osmix/pbf` + `@osmix/json` → `@osmix/load` → `@osmix/core` → converters (`geojson`, `geoparquet`, `gtfs`, `shapefile`, `change`, `router`, `vt`, `shortbread`, `raster`; `change` uses `router` for routing topology) → `osmix` facade → apps and `@osmix/cli`.
 
-| Package                                                | Role                                                                         |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `@osmix/types`                                         | OSM domain types, type guards, relation-kind, zigzag                         |
-| `@osmix/geo`                                           | Tile math, haversine, bbox, lineclip, multipolygon helpers                   |
-| `@osmix/shared`                                        | Generic plumbing (streams, assert, progress) + tsconfig presets              |
-| `@osmix/test-utils`                                    | Test fixtures (`monaco.pbf`, etc.) — devDependency only                      |
-| `@osmix/pbf`                                           | Low-level OSM PBF parse/write (leaf; no workspace runtime deps)              |
-| `@osmix/json`                                          | PBF blocks ↔ JSON entities                                                   |
-| `@osmix/load`                                          | PBF streams → `Osm` indexes; extract and export                              |
-| `@osmix/core`                                          | In-memory `Osm` with spatial indexes; `OsmReader`/`OsmWriter` contracts      |
-| `@osmix/change`                                        | Merge plans (planner, overlay, rulebook), within-dataset dedup, `merge()`    |
-| `@osmix/geojson` / `geoparquet` / `gtfs` / `shapefile` | Alternate import/export formats                                              |
-| `@osmix/raster` / `@osmix/vt` / `@osmix/shortbread`    | Tile encoders                                                                |
-| `@osmix/router`                                        | Routing graph and pathfinding                                                |
-| `osmix`                                                | Curated facade + worker/Comlink orchestration (`OsmixRemote`, `OsmixWorker`) |
-| `@osmix/ui`                                            | Private: shared React primitives, layout shell, design tokens (`styles.css`) |
-| `@osmix/app-core`                                      | Private: app worker/remote, IndexedDB storage, jotai atoms, `useOsmFile`     |
-| `@osmix/app-components`                                | Private: MapLibre integration and OSM domain components shared by the apps   |
-| `@osmix/cli`                                           | `osmix` command: terminal map viewer for OSM PBF files                       |
+| Package | Role |
+| --- | --- |
+| `@osmix/types` | OSM domain types, type guards, relation-kind, zigzag |
+| `@osmix/geo` | Tile math, haversine, bbox, lineclip, multipolygon helpers |
+| `@osmix/shared` | Generic plumbing (streams, assert, progress) + tsconfig presets |
+| `@osmix/test-utils` | Test fixtures (`monaco.pbf`, etc.) — devDependency only |
+| `@osmix/pbf` | Low-level OSM PBF parse/write (leaf; no workspace runtime deps) |
+| `@osmix/json` | PBF blocks ↔ JSON entities |
+| `@osmix/load` | PBF streams → `Osm` indexes; extract and export |
+| `@osmix/core` | In-memory `Osm` with spatial indexes; `OsmReader`/`OsmWriter` contracts |
+| `@osmix/change` | Merge plans (planner, overlay, rulebook), within-dataset dedup, `merge()` |
+| `@osmix/geojson` / `geoparquet` / `gtfs` / `shapefile` | Alternate import/export formats |
+| `@osmix/raster` / `@osmix/vt` / `@osmix/shortbread` | Tile encoders |
+| `@osmix/router` | Routing graph and pathfinding |
+| `osmix` | Curated facade + worker/Comlink orchestration (`OsmixRemote`, `OsmixWorker`) |
+| `@osmix/ui` | Private: shared React primitives, layout shell, design tokens (`styles.css`) |
+| `@osmix/app-core` | Private: app worker/remote, IndexedDB storage, jotai atoms, `useOsmFile` |
+| `@osmix/app-components` | Private: MapLibre integration and OSM domain components shared by the apps |
+| `@osmix/cli` | `osmix` command: terminal map viewer for OSM PBF files |
 
 **App import rule:** apps import `osmix` for runtime APIs and re-exported types, plus the private app-tier packages (`@osmix/ui`, `@osmix/app-core`, `@osmix/app-components`). Use other granular `@osmix/*` packages only when a symbol is not exposed by the facade (e.g. benchmarks, servers, or tests).
 
@@ -64,7 +64,7 @@ Test mocks: `@osmix/core/mocks` (not re-exported from the main `@osmix/core` ent
 ## Commands
 
 - `pnpm install` to bootstrap; `pnpm run dev` (filterable) for local dev; `pnpm run build` for production bundles.
-- `pnpm run check` runs `oxfmt --check` and `oxlint` without changing files. `oxlint` is type-aware and runs the TypeScript checker (`typeCheck` in `.oxlintrc.json`), so there is no separate `typecheck` script. Every `.ts` file must be in some `tsconfig.json`; the root one covers `scripts/` and root configs.
+- `pnpm run check` runs `oxfmt --check` and `oxlint` without changing files. `oxlint` is type-aware: it runs [tsrs](https://github.com/oxc-project/tsrs) (the Rust port of TypeScript 7) for its type-aware rules and type check (`typeCheck` in `oxlint.config.ts`), so there is no separate `typecheck` script. Packages build with `tsrs -p tsconfig.build.json`. Every `.ts` file must be in some `tsconfig.json`; the root one covers `scripts/` and root configs.
 - `pnpm run fix` runs `oxfmt` and `oxlint --fix`.
 - `pnpm run test` runs every vitest project once.
 - `pnpm run verify` runs `check`, `pnpm change check`, `knip` and `test`.

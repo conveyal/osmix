@@ -2,12 +2,12 @@
 
 Test data shared by package tests (through `@osmix/test-utils/fixtures`) and app e2e specs. Every app's Vite dev server also serves this directory, so `fetch("/monaco.pbf")` works in the browser.
 
-| File                         | What it is                                                                                                                          |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `monaco.pbf`                 | An OpenStreetMap extract of Monaco: 14,286 nodes, 3,346 ways and 46 relations (all turn restrictions). The standard real-data base. |
-| `monaco.parquet`             | Monaco as GeoParquet, for `@osmix/geoparquet`.                                                                                      |
-| `monaco-gtfs.zip`            | A Monaco GTFS feed, for `@osmix/gtfs`.                                                                                              |
-| `monaco-merge-patch.geojson` | A generated patch against `monaco.pbf` that drives each user-visible merge outcome. See below.                                      |
+| File | What it is |
+| --- | --- |
+| `monaco.pbf` | An OpenStreetMap extract of Monaco: 14,286 nodes, 3,346 ways and 46 relations (all turn restrictions). The standard real-data base. |
+| `monaco.parquet` | Monaco as GeoParquet, for `@osmix/geoparquet`. |
+| `monaco-gtfs.zip` | A Monaco GTFS feed, for `@osmix/gtfs`. |
+| `monaco-merge-patch.geojson` | A generated patch against `monaco.pbf` that drives each user-visible merge outcome. See below. |
 
 Other `*.pbf` files here are local-only (ignored by Git); tests that need them skip when they are missing.
 

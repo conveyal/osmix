@@ -28,7 +28,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "build:executable": "bun scripts/build-executables.ts --host",
     "build:executables": "bun scripts/prepare-executable-dependencies.ts && bun scripts/build-executables.ts --all",
     "run:executable": "bun scripts/run-executable.ts",
@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "@osmix/test-utils": "workspace:*",
-    "typescript": "catalog:"
+    "tsrs": "catalog:"
   },
   "engines": {
     "node": ">=24"

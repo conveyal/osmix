@@ -30,7 +30,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "prepack": "pnpm run build"
   },
   "dependencies": {
@@ -41,7 +41,7 @@
     "@mapbox/tilebelt": "^2.0.3",
     "@osmix/shared": "workspace:*",
     "lineclip": "^2.0.0",
-    "typescript": "catalog:"
+    "tsrs": "catalog:"
   },
   "engines": {
     "node": ">=24"

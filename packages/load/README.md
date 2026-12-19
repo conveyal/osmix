@@ -32,8 +32,7 @@ const osm = await fromPbf(monacoPbf);
 console.log(osm.nodes.size, osm.ways.size, osm.relations.size);
 ```
 
-`@osmix/load` defaults to the Full profile for compatibility with existing callers. Applications that can
-operate without an all-node spatial index can request Auto:
+`@osmix/load` defaults to the Full profile for compatibility with existing callers. Applications that can operate without an all-node spatial index can request Auto:
 
 ```ts check-docs monaco-pbf
 import { fromPbf } from "osmix";
@@ -70,11 +69,11 @@ console.log(osm.info().spatialIndexes.nodes.all); // false
 
 ### Load profiles
 
-| Profile | Node indexes                                    | Way index | Relation index | Intended use                                  |
-| ------- | ----------------------------------------------- | --------- | -------------- | --------------------------------------------- |
-| Full    | all and tagged                                  | yes       | yes            | Complete algorithms and arbitrary node lookup |
-| View    | tagged only                                     | yes       | yes            | Rendering, tag search, and entity inspection  |
-| Auto    | Full when within memory budgets; otherwise View | —         | —              | Runtime-selected browser loading              |
+| Profile | Node indexes | Way index | Relation index | Intended use |
+| --- | --- | --- | --- | --- |
+| Full | all and tagged | yes | yes | Complete algorithms and arbitrary node lookup |
+| View | tagged only | yes | yes | Rendering, tag search, and entity inspection |
+| Auto | Full when within memory budgets; otherwise View | — | — | Runtime-selected browser loading |
 
 Auto selects Full only when all three checks pass:
 
@@ -82,21 +81,11 @@ Auto selects Full only when all three checks pass:
 - the projected typed-buffer peak is within the smaller of 4 GiB and 40% of reported device memory; and
 - every planned allocation is below 80% of the tested ceiling for the active buffer type.
 
-Reported device memory is advisory. A View working-set estimate above its guideline produces a warning and
-still attempts the load. A planned allocation above the hard active-buffer budget throws
-`OsmLoadCapacityError` before construction, with required and available byte counts. A missing node
-capability later throws `SpatialIndexNotBuiltError`; both errors expose structured fields suitable for worker
-transport.
+Reported device memory is advisory. A View working-set estimate above its guideline produces a warning and still attempts the load. A planned allocation above the hard active-buffer budget throws `OsmLoadCapacityError` before construction, with required and available byte counts. A missing node capability later throws `SpatialIndexNotBuiltError`; both errors expose structured fields suitable for worker transport.
 
-That preflight applies to planned spatial indexes. Mandatory entity columns are finalized before profile
-selection and remain present in Auto, Full, and View. If one of those columns cannot fit in a single browser
-buffer, core throws `OsmEntityIndexBuildError` with nested `TypedBufferAllocationError` details including the
-entity/component, element count, buffer type, and exact required bytes. Changing profiles cannot avoid such a
-core-storage failure.
+That preflight applies to planned spatial indexes. Mandatory entity columns are finalized before profile selection and remain present in Auto, Full, and View. If one of those columns cannot fit in a single browser buffer, core throws `OsmEntityIndexBuildError` with nested `TypedBufferAllocationError` details including the entity/component, element count, buffer type, and exact required bytes. Changing profiles cannot avoid such a core-storage failure.
 
-`Osm.info()` reports selected spatial capabilities and optional load diagnostics: the requested and selected
-profiles, selection reasons, resident and projected typed-buffer bytes, largest planned allocation, storage
-bytes, budgets, phase timings, and tag/reference/member counters.
+`Osm.info()` reports selected spatial capabilities and optional load diagnostics: the requested and selected profiles, selection reasons, resident and projected typed-buffer bytes, largest planned allocation, storage bytes, budgets, phase timings, and tag/reference/member counters.
 
 ### Load with bbox extraction during parse
 
@@ -163,11 +152,11 @@ Way and relation rules select the ways and relations to keep. Node rules select 
 
 A router skips a turn restriction when one of its members is absent from the file, but a restriction with a member removed from its member list can restrict the wrong turn. So extracts never remove members from a `type=restriction` relation:
 
-| Strategy                      | A restriction the extract cuts                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| None (tag filters only)       | Kept with all members listed, even when a member way was filtered out                |
-| `"simple"`, `"complete_ways"` | Dropped                                                                              |
-| `"smart"`                     | Completed with its member ways and their nodes; dropped if the source lacks a member |
+| Strategy | A restriction the extract cuts |
+| --- | --- |
+| None (tag filters only) | Kept with all members listed, even when a member way was filtered out |
+| `"simple"`, `"complete_ways"` | Dropped |
+| `"smart"` | Completed with its member ways and their nodes; dropped if the source lacks a member |
 
 ### Stream PBF to JSON entities
 
@@ -187,15 +176,15 @@ for await (const entity of stream) {
 
 ### Loading and export
 
-| Export                              | Description                                                     |
-| ----------------------------------- | --------------------------------------------------------------- |
-| `fromPbf(data, options?)`           | Parse PBF into an `Osm` index with optional bbox/tag filters    |
-| `startCreateOsmFromPbf`             | Async generator variant that yields progress events during load |
-| `readOsmPbfHeader(data)`            | Read only the PBF header block                                  |
-| `toPbfStream(osm)`                  | Stream an `Osm` index to spec-compliant PBF bytes               |
-| `toPbfBuffer(osm)`                  | Collect streamed PBF bytes into a single `Uint8Array`           |
-| `transformOsmPbfToJson`             | Pipe PBF bytes to a stream of header + JSON entities            |
-| `createReadableEntityStreamFromOsm` | Emit header + sorted entities from an `Osm` index               |
+| Export | Description |
+| --- | --- |
+| `fromPbf(data, options?)` | Parse PBF into an `Osm` index with optional bbox/tag filters |
+| `startCreateOsmFromPbf` | Async generator variant that yields progress events during load |
+| `readOsmPbfHeader(data)` | Read only the PBF header block |
+| `toPbfStream(osm)` | Stream an `Osm` index to spec-compliant PBF bytes |
+| `toPbfBuffer(osm)` | Collect streamed PBF bytes into a single `Uint8Array` |
+| `transformOsmPbfToJson` | Pipe PBF bytes to a stream of header + JSON entities |
+| `createReadableEntityStreamFromOsm` | Emit header + sorted entities from an `Osm` index |
 
 ### Extraction
 
@@ -246,9 +235,7 @@ for await (const entity of stream) {
 - Ways that reference nodes absent from the source file keep those refs (`missingRefIds`), and export writes them as they are. Some consumers fail on them: R5 can fail to build a network when such a way is the `via` way of a turn restriction.
 - Auto selects Full only when the all-node index is at most 256 MiB (67,108,864 nodes), the projected typed-array peak is below both 4 GiB and 40% of the device memory, and each allocation is below 80% of the tested buffer ceiling. The values are exported as `AUTO_LOAD_PROFILE_LIMITS`.
 - Memory after a Full load is about 5× the PBF file size. The peak during the load is about 6× to 7×. See [docs/limits.md](../../docs/limits.md#measured-memory-use) for measurements.
-- View supports simple in-stream extraction. Complete/smart extraction, deduplication, routing, and other
-  arbitrary-node spatial operations require Full; callers must reload or explicitly build the all-node
-  capability.
+- View supports simple in-stream extraction. Complete/smart extraction, deduplication, routing, and other arbitrary-node spatial operations require Full; callers must reload or explicitly build the all-node capability.
 
 ## Development
 

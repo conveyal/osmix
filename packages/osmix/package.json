@@ -35,7 +35,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "fixtures:generate:merge-patch": "node scripts/generate-monaco-merge-patch.ts",
     "profile:merge": "node --expose-gc test/merge-profile-cli.ts",
     "prepack": "pnpm run build"
@@ -64,7 +64,7 @@
     "@osmix/test-utils": "workspace:*",
     "@types/geojson": "catalog:",
     "pbf": "catalog:",
-    "typescript": "catalog:",
+    "tsrs": "catalog:",
     "vitest": "^5.0.1"
   },
   "engines": {

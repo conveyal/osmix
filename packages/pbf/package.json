@@ -33,14 +33,14 @@
   },
   "scripts": {
     "bench": "vitest bench",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "prepack": "pnpm run build"
   },
   "devDependencies": {
     "@osmix/shared": "workspace:*",
     "@osmix/test-utils": "workspace:*",
     "pbf": "catalog:",
-    "typescript": "catalog:"
+    "tsrs": "catalog:"
   },
   "engines": {
     "node": ">=24"

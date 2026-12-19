@@ -6,7 +6,7 @@ import {
   API as TypeScriptApi,
   DiagnosticCategory,
   type Diagnostic as TypeScriptDiagnostic,
-} from "typescript/unstable/sync";
+} from "tsrs/sync";
 
 const DOCUMENT_PATHS = [
   "README.md",
@@ -236,8 +236,8 @@ async function compileExamples(
   );
   const api = new TypeScriptApi({ cwd: rootDir });
   try {
-    const snapshot = api.updateSnapshot({ openProject: projectPath });
-    const project = snapshot.getProject(projectPath);
+    const snapshot = api.createSnapshot({ openProjects: [projectPath] });
+    const project = snapshot.getConfiguredProject(projectPath);
     if (!project) throw new Error(`TypeScript did not open documentation project: ${projectPath}`);
     const diagnostics = [
       ...project.program.getConfigFileParsingDiagnostics(),

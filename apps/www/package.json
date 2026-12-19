@@ -23,7 +23,6 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@osmix/shared": "workspace:*",
-    "typescript": "catalog:"
+    "@osmix/shared": "workspace:*"
   }
 }

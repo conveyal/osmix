@@ -1,9 +1,6 @@
 # @osmix/shared
 
-Dependency-free utilities shared by Osmix packages. Worker-capable consumers can use
-`runCooperatively` to split iterator work into event-loop slices, `GenerationGate` for
-generation-based cancellation with a SharedArrayBuffer fast path, and `inspectBackingBuffers` to
-verify backing-buffer identity and memory use.
+Dependency-free utilities shared by Osmix packages. Worker-capable consumers can use `runCooperatively` to split iterator work into event-loop slices, `GenerationGate` for generation-based cancellation with a SharedArrayBuffer fast path, and `inspectBackingBuffers` to verify backing-buffer identity and memory use.
 
 `@osmix/shared` hosts the generic plumbing used across Osmix packages. Modules are published via subpath exports, so import the functions you need directly from `@osmix/shared/<module>`. Geometry and tile math live in [`@osmix/geo`](../geo), and OSM entity types and helpers in [`@osmix/types`](../types).
 

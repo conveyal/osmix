@@ -14,12 +14,8 @@
 
 ### Minor Changes
 
-- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact
-  version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and
-  loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics.
-  Vector-tile encoders use the tagged-node capability without requiring an all-node index.
-- e4785fe: Expose structured typed-buffer and entity-finalization failures across workers, identify safe View-profile
-  retries for spatial capacity errors, and show persistent actionable dataset-load diagnostics in Merge.
+- e4785fe: Enable memory-aware loading of Australia-scale PBF data. Core storage and transfers now use the compact version 2 representation, node spatial queries use independent indirect all-node and tagged-node indexes, and loaders expose Auto, Full, View, and explicit spatial-index selection with structured capacity diagnostics. Vector-tile encoders use the tagged-node capability without requiring an all-node index.
+- e4785fe: Expose structured typed-buffer and entity-finalization failures across workers, identify safe View-profile retries for spatial capacity errors, and show persistent actionable dataset-load diagnostics in Merge.
 - 66eb7cd: **Breaking:** make node tag filters safe for routing. Node rules now select only standalone nodes: a tag-filtered load keeps every node that a kept way or relation references, and `pruneUnreferencedNodes` drops the rest after ingestion. `CONVEYAL_EXTRACT_TAG_FILTERS` now keeps only `park_ride` standalone nodes, which makes R5 extracts much smaller. Extracts never remove members from a turn restriction: `simple` and `complete_ways` drop a restriction the bbox cuts, and `smart` completes it. Adds `isRestrictionRelation`.
 - 66eb7cd: **Breaking:** remove the deprecated `buildSpatialIndexes` load option. Choose spatial indexes with `loadProfile` (`"auto"`, `"full"`, or `"view"`) or, for an exact selection, `spatialIndexes`. For example, `buildSpatialIndexes: ["way", "relation"]` becomes `spatialIndexes: { nodes: [], ways: true, relations: true }`.
 

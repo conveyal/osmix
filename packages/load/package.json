@@ -16,7 +16,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsrs -p tsconfig.build.json",
     "prepack": "pnpm run build"
   },
   "dependencies": {
@@ -27,7 +27,7 @@
     "@osmix/types": "workspace:*"
   },
   "devDependencies": {
-    "typescript": "catalog:"
+    "tsrs": "catalog:"
   },
   "engines": {
     "node": ">=24"

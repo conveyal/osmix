@@ -42,13 +42,13 @@
 
   **Breaking:** `merge()` now plans and applies with the Merge app's defaults: imported points at identical coordinates merge into the base, imported ways connect where they cross, and matching runs only when configured. Its options are `MergePlanOptions`:
 
-  | Before (`OsmMergeOptions`)                     | After (`MergePlanOptions`)                        |
-  | ---------------------------------------------- | ------------------------------------------------- |
-  | `directMerge: true`                            | Always on                                         |
-  | `deduplicateNodes`, `deduplicateWays`          | `mergeIdenticalPoints` (default `true`)           |
-  | `createIntersections`                          | `createIntersections` (default `true`)            |
-  | `conflation: { ..., decisions }`               | `matching: { ... }` plus `decisions` on proposals |
-  | `merge(base, patch)` returned `base` unchanged | `merge(base, patch)` runs the default plan        |
+  | Before (`OsmMergeOptions`) | After (`MergePlanOptions`) |
+  | --- | --- |
+  | `directMerge: true` | Always on |
+  | `deduplicateNodes`, `deduplicateWays` | `mergeIdenticalPoints` (default `true`) |
+  | `createIntersections` | `createIntersections` (default `true`) |
+  | `conflation: { ..., decisions }` | `matching: { ... }` plus `decisions` on proposals |
+  | `merge(base, patch)` returned `base` unchanged | `merge(base, patch)` runs the default plan |
 
   Negative patch IDs are new features and move below the base's lowest ID, so independent imports no longer collide; positive patch IDs still edit the base entity with that ID. `patchIds: "new"` reads every patch ID as new.
 
@@ -95,19 +95,9 @@
 
 - 5ea11cf: Preserve shared junctions during intersection creation by updating every incident way and affected restriction via-node together. Existing bridge and tunnel entrances stay connected, while unsafe shared-junction substitutions leave the original references unchanged and new grade-separated interior crossings remain disconnected. Detached restriction errors identify the via node and participating from/to ways to make source-data corrections easier.
 - 6978796: Keep matched imported ways and their connecting nodes when copying selected tags onto base features. Property transfer now changes only tag values relative to the ordinary direct/exact merge, including automatic, individual, and filter-wide decisions. This prevents tag-only merges from disconnecting imported branches when network attachment is disabled. Geometry removal is no longer an implicit side effect of copying tags.
-- cd987f5: Preserve input topology during merges, conservatively reconcile compatible patch entities with the base,
-  validate routing-sensitive references, and insert multiple intersections in way order. Within-file duplicate
-  scans in the Merge app are now diagnostic only; regenerate older merged PBFs from their source inputs. Correct
-  the router priority queue so shortest-path searches visit lower-cost states first, and honor the one-way
-  direction implied by OSM roundabouts plus reverse one-way (`oneway=-1`) tags.
+- cd987f5: Preserve input topology during merges, conservatively reconcile compatible patch entities with the base, validate routing-sensitive references, and insert multiple intersections in way order. Within-file duplicate scans in the Merge app are now diagnostic only; regenerate older merged PBFs from their source inputs. Correct the router priority queue so shortest-path searches visit lower-cost states first, and honor the one-way direction implied by OSM roundabouts plus reverse one-way (`oneway=-1`) tags.
 
-  Restore the original 1-meter matching behavior as explicit, cross-dataset fuzzy conflation for imported data.
-  Callers select transferable properties independently from patch-network attachment; exact merge behavior
-  remains the default. Unique, high-confidence pedestrian and one-to-one-way matches can apply automatically,
-  while routing properties, motor roads, ambiguity, relation involvement, and uncertain geometry require review.
-  Grade conflicts, restrictions, protected tags, dangling references, way collapse, and base-topology rewrites
-  remain blocked. Matching candidates and their evidence are inspectable with `discoverConflationCandidates`;
-  merge plans carry the CAR/WALK topology diagnostics, and the Merge app reviews the plan before applying it.
+  Restore the original 1-meter matching behavior as explicit, cross-dataset fuzzy conflation for imported data. Callers select transferable properties independently from patch-network attachment; exact merge behavior remains the default. Unique, high-confidence pedestrian and one-to-one-way matches can apply automatically, while routing properties, motor roads, ambiguity, relation involvement, and uncertain geometry require review. Grade conflicts, restrictions, protected tags, dangling references, way collapse, and base-topology rewrites remain blocked. Matching candidates and their evidence are inspectable with `discoverConflationCandidates`; merge plans carry the CAR/WALK topology diagnostics, and the Merge app reviews the plan before applying it.
 
 - 66eb7cd: Planning a large import uses much less memory: the crossings phase caches only pairs of ways that cross, unmatched matching candidates share their empty assessments, and the structures built to search the planned state are freed when a plan or replan finishes and before `applyPlan`. Planning Washington's 1.48M-entity sidewalk import drops from 6.5 GB to 4.0 GB of heap.
 - Updated dependencies [66eb7cd]

@@ -108,14 +108,14 @@ Collect measurements for Monaco, Australia, Italy, and one synthetic dataset wit
 
 Score at least these options:
 
-| Option                                        | Persistence      | Open cost                        | Supports columns beyond one buffer | Interactive complexity                  |
-| --------------------------------------------- | ---------------- | -------------------------------- | ---------------------------------- | --------------------------------------- |
-| Current IndexedDB transfer snapshot           | Yes              | Full record copy + index rebuild | No                                 | Low                                     |
-| Re-prompt/re-fetch and stream PBF             | Source-dependent | Reparse                          | No                                 | Low                                     |
-| Persist compressed PBF in OPFS, then reparse  | Yes              | Reparse                          | No                                 | Low–medium                              |
-| Chunked OPFS columns, fully rehydrate on open | Yes              | Chunk reads + full RAM rebuild   | No                                 | Medium                                  |
-| Chunked disk-backed reader with bounded cache | Yes              | Open manifest + demand paging    | Yes                                | Very high                               |
-| Local native sidecar/server                   | Yes              | Service-dependent                | Yes                                | High, but outside browser memory limits |
+| Option | Persistence | Open cost | Supports columns beyond one buffer | Interactive complexity |
+| --- | --- | --- | --- | --- |
+| Current IndexedDB transfer snapshot | Yes | Full record copy + index rebuild | No | Low |
+| Re-prompt/re-fetch and stream PBF | Source-dependent | Reparse | No | Low |
+| Persist compressed PBF in OPFS, then reparse | Yes | Reparse | No | Low–medium |
+| Chunked OPFS columns, fully rehydrate on open | Yes | Chunk reads + full RAM rebuild | No | Medium |
+| Chunked disk-backed reader with bounded cache | Yes | Open manifest + demand paging | Yes | Very high |
+| Local native sidecar/server | Yes | Service-dependent | Yes | High, but outside browser memory limits |
 
 ### Go criteria
 

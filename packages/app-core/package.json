@@ -21,7 +21,6 @@
   "devDependencies": {
     "@osmix/shared": "workspace:*",
     "@types/react": "catalog:",
-    "typescript": "catalog:",
     "vite": "catalog:"
   },
   "peerDependencies": {

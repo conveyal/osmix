@@ -19,7 +19,6 @@
   "devDependencies": {
     "@osmix/pbf": "workspace:*",
     "@osmix/shared": "workspace:*",
-    "typescript": "catalog:",
     "vite": "catalog:"
   }
 }

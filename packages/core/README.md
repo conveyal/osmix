@@ -119,23 +119,14 @@ const osm = new Osm(transferables);
 // Index is already built, ready for queries
 ```
 
-`OsmTransferables` uses `transferVersion: 2` and `contentHashVersion: 2`. Version 2 is an
-intentional format break: version 1 transfers are rejected rather than upgraded in memory, and version 1/2
-hash values are not interchangeable. Within version 2, hashes remain representation-independent because they
-use reconstructed OSM IDs, tags, references, and members rather than derived rank or spatial-index data.
+`OsmTransferables` uses `transferVersion: 2` and `contentHashVersion: 2`. Version 2 is an intentional format break: version 1 transfers are rejected rather than upgraded in memory, and version 1/2 hash values are not interchangeable. Within version 2, hashes remain representation-independent because they use reconstructed OSM IDs, tags, references, and members rather than derived rank or spatial-index data.
 
 ### Compact storage layout
 
-- Sorted entity collections keep the primary ID column and sparse search anchors. Unsorted collections also
-  keep the derived sorted-ID and sorted-position columns needed for lookup.
-- Tag presence uses one bit per entity, rank checkpoints every 256 entities, and offsets only for tagged
-  entities. An entity may have more than 255 tags.
-- Way references are stored as `Uint32Array` node indexes. Unresolved references retain their original OSM
-  IDs in sparse parallel arrays, so reading `OsmWay.refs` is lossless. Geometry construction still throws when
-  a referenced node is unavailable.
-- Node spatial indexes are indirect permutations over the existing microdegree coordinate columns. The
-  all-node capability uses exactly four bytes per node; the tagged-node capability uses exactly four bytes per
-  tagged node.
+- Sorted entity collections keep the primary ID column and sparse search anchors. Unsorted collections also keep the derived sorted-ID and sorted-position columns needed for lookup.
+- Tag presence uses one bit per entity, rank checkpoints every 256 entities, and offsets only for tagged entities. An entity may have more than 255 tags.
+- Way references are stored as `Uint32Array` node indexes. Unresolved references retain their original OSM IDs in sparse parallel arrays, so reading `OsmWay.refs` is lossless. Geometry construction still throws when a referenced node is unavailable.
+- Node spatial indexes are indirect permutations over the existing microdegree coordinate columns. The all-node capability uses exactly four bytes per node; the tagged-node capability uses exactly four bytes per tagged node.
 
 ## API
 
@@ -175,21 +166,11 @@ use reconstructed OSM IDs, tags, references, and members rather than derived ran
 | `neighbors(lon, lat, max, maxKm)`       | Find nearest entities (ways/relations)          |
 | `sorted()`                              | Iterator over entities sorted by ID             |
 
-`Osm.info()` reports each spatial capability independently at
-`spatialIndexes.nodes.all`, `spatialIndexes.nodes.tagged`, `spatialIndexes.ways`, and
-`spatialIndexes.relations`. Loader-provided memory decisions and phase timings may also be present in
-`loadDiagnostics`.
+`Osm.info()` reports each spatial capability independently at `spatialIndexes.nodes.all`, `spatialIndexes.nodes.tagged`, `spatialIndexes.ways`, and `spatialIndexes.relations`. Loader-provided memory decisions and phase timings may also be present in `loadDiagnostics`.
 
-Node queries require the corresponding capability. All-node bbox and radius methods require `"all"`, while
-`findTaggedIndexesWithinBbox` requires `"tagged"`. A missing capability throws
-`SpatialIndexNotBuiltError`; queries never return an artificial empty result or build a large index
-synchronously.
+Node queries require the corresponding capability. All-node bbox and radius methods require `"all"`, while `findTaggedIndexesWithinBbox` requires `"tagged"`. A missing capability throws `SpatialIndexNotBuiltError`; queries never return an artificial empty result or build a large index synchronously.
 
-Typed-buffer allocation failures expose structured diagnostics. `TypedBufferAllocationError` reports the
-operation, typed-array and buffer types, element count, element width, and required bytes.
-`OsmEntityIndexBuildError` adds the entity type and the failing `ids`, `tags`, or entity-data component while
-preserving the allocation error as its cause. Worker clients can use these fields to distinguish a mandatory
-core-storage limit from an optional spatial-index failure.
+Typed-buffer allocation failures expose structured diagnostics. `TypedBufferAllocationError` reports the operation, typed-array and buffer types, element count, element width, and required bytes. `OsmEntityIndexBuildError` adds the entity type and the failing `ids`, `tags`, or entity-data component while preserving the allocation error as its cause. Worker clients can use these fields to distinguish a mandatory core-storage limit from an optional spatial-index failure.
 
 ## Environment and Limitations
 
@@ -200,8 +181,7 @@ core-storage limit from an optional spatial-index failure.
 - IDs are `Float64` (exact to ±2^53) and entity indexes are `Uint32`. The string table keeps a JavaScript `Map` of unique strings, which V8 limits to about 16.7 million entries.
 - Memory after a load is about 16 bytes for each node (plus 4 for each spatial index that holds it), about 82 bytes plus 4 for each ref for each way, about 82 bytes plus 13 for each member for each relation, and 12 bytes for each tag. `Nodes`, `Ways` and `Relations.getBytesRequired` give these estimates.
 - Coordinates stored as `Int32Array` microdegrees (1e-7 degree precision, ~1cm at equator); converted to degrees at API boundaries.
-- Algorithms that need arbitrary untagged-node lookup require the all-node spatial capability. Build it
-  explicitly or load with the Full profile from `@osmix/load`.
+- Algorithms that need arbitrary untagged-node lookup require the all-node spatial capability. Build it explicitly or load with the Full profile from `@osmix/load`.
 - See [docs/limits.md](../../docs/limits.md) for all limits and for measured memory use.
 
 ## Related Packages
