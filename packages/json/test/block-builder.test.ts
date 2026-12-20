@@ -250,4 +250,16 @@ describe("OsmPbfBlockBuilder", () => {
     });
     expect(builder.isFull()).toBe(true);
   });
+
+  it("skips empty keys on dense nodes so later nodes keep their own tags", () => {
+    const builder = new OsmPbfBlockBuilder();
+    builder.addDenseNode({ id: 1, lat: 1, lon: 1, tags: { "": "b", x: "y" } });
+    builder.addDenseNode({ id: 2, lat: 1, lon: 1, tags: { name: "a" } });
+    builder.addDenseNode({ id: 3, lat: 1, lon: 1, tags: { k: "v" } });
+    const dense = builder.group.dense;
+    if (!dense) throw new Error("dense is undefined");
+
+    const nodes = new OsmPbfBlockParser(builder).parseDenseNodes(dense);
+    expect(nodes.map((node) => node.tags)).toEqual([{ x: "y" }, { name: "a" }, { k: "v" }]);
+  });
 });

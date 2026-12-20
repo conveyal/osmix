@@ -286,9 +286,12 @@ export class OsmPbfBlockBuilder implements OsmPbfBlock {
     this.delta.lat = encLat;
     this.delta.lon = encLon;
 
-    // Encode tags as key/value index pairs, terminated by 0
+    // Encode tags as key/value index pairs, terminated by 0. The empty string is index 0, the
+    // terminator, so an empty key cannot be written: it would end this node's tags early and
+    // shift the rest onto the next node. Readers drop empty-key tags anyway.
     if (node.tags && Object.keys(node.tags).length > 0) {
       for (const [key, val] of Object.entries(node.tags)) {
+        if (key === "") continue;
         keys_vals.push(this.getStringtableIndex(key));
         keys_vals.push(this.getStringtableIndex(val.toString()));
       }
