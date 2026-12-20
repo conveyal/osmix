@@ -286,9 +286,12 @@ export class OsmPbfBlockBuilder implements OsmPbfBlock {
     this.delta.lat = encLat;
     this.delta.lon = encLon;
 
-    // Encode tags as key/value index pairs, terminated by 0
+    // Encode tags as key/value index pairs, terminated by 0. The empty string is index 0, the
+    // terminator, so an empty key cannot be written: it would end this node's tags early and
+    // shift the rest onto the next node. Readers drop empty-key tags anyway.
     if (node.tags && Object.keys(node.tags).length > 0) {
       for (const [key, val] of Object.entries(node.tags)) {
+        if (key === "") continue;
         keys_vals.push(this.getStringtableIndex(key));
         keys_vals.push(this.getStringtableIndex(val.toString()));
       }
@@ -308,8 +311,11 @@ export class OsmPbfBlockBuilder implements OsmPbfBlock {
       this.delta.changeset = node.info?.changeset ?? 0;
       uid.push((node.info?.uid ?? 0) - this.delta.uid);
       this.delta.uid = node.info?.uid ?? 0;
-      user_sid.push((node.info?.user_sid ?? 0) - this.delta.user_sid);
-      this.delta.user_sid = node.info?.user_sid ?? 0;
+      // Like addInfo: index the user name in this block's string table. A parsed node's
+      // user_sid indexes the string table of the block it came from, not this one.
+      const userSid = this.getStringtableIndex(node.info?.user ?? "");
+      user_sid.push(userSid - this.delta.user_sid);
+      this.delta.user_sid = userSid;
       visible.push(node.info?.visible ?? true);
     }
   }
