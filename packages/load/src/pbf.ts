@@ -81,17 +81,28 @@ export interface OsmFromPbfOptions extends OsmOptions {
   spatialIndexes: OsmSpatialIndexSelection;
 }
 
-/** A direct-reference PBF load requires standard nodes-before-ways ordering. */
+/** Where a PBF broke the nodes, ways, relations order that loading requires. */
+export type OsmPbfEntityOrderViolation =
+  | "nodes-after-ways"
+  | "ways-after-relations"
+  | "nodes-after-relations";
+
+/**
+ * A PBF load requires standard Type_then_ID ordering: all nodes, then all ways, then all
+ * relations. Nodes after relations are accepted unless a bbox extract has already indexed them.
+ */
 export class OsmPbfEntityOrderError extends Error {
   readonly code = "OSM_PBF_ENTITY_ORDER";
   readonly stage = "pbf-ingest";
-  readonly expectedOrder = "nodes-before-ways";
+  readonly expectedOrder = "nodes-ways-relations";
+  readonly violation: OsmPbfEntityOrderViolation;
 
-  constructor() {
+  constructor(violation: OsmPbfEntityOrderViolation = "nodes-after-ways") {
     super(
-      "This PBF contains nodes after way ingestion began. Direct way-reference indexing requires standard Type_then_ID ordering (all nodes before ways).",
+      `This PBF contains ${violation.replaceAll("-", " ")}. Loading requires standard Type_then_ID ordering (all nodes, then all ways, then all relations).`,
     );
     this.name = "OsmPbfEntityOrderError";
+    this.violation = violation;
   }
 }
 
@@ -277,6 +288,7 @@ export async function* startCreateOsmFromPbf(
 
   let blockCount = 0;
   let wayIngestionStarted = false;
+  let relationIngestionStarted = false;
   for await (const block of blocks) {
     const blockStringIndexMap = osm.stringTable.createBlockIndexMap(block.stringtable);
 
@@ -285,11 +297,14 @@ export async function* startCreateOsmFromPbf(
       if (nodes && nodes.length > 0) throw Error("Nodes must be dense!");
 
       if (dense && dense.id.length > 0) {
-        if (wayIngestionStarted) throw new OsmPbfEntityOrderError();
+        if (wayIngestionStarted) throw new OsmPbfEntityOrderError("nodes-after-ways");
+        // A simple bbox extract indexes nodes when relations start, so later nodes can't join.
+        if (osm.nodes.isReady()) throw new OsmPbfEntityOrderError("nodes-after-relations");
         osm.nodes.addDenseNodes(dense, block, blockStringIndexMap, nodeIngestFilter);
       }
 
       if (ways.length > 0) {
+        if (relationIngestionStarted) throw new OsmPbfEntityOrderError("ways-after-relations");
         // Nodes are finished, build their index.
         if (!osm.nodes.isReady()) {
           const startedAt = performance.now();
@@ -317,6 +332,14 @@ export async function* startCreateOsmFromPbf(
       }
 
       if (relations.length > 0) {
+        relationIngestionStarted = true;
+        // The simple extract keeps relation members by looking up nodes, which a file with no
+        // ways has not indexed yet.
+        if (simpleSpatialNodeFilter && !osm.nodes.isReady()) {
+          const startedAt = performance.now();
+          osm.nodes.buildIndex();
+          entityIndexesMs += performance.now() - startedAt;
+        }
         if (!osm.ways.isReady()) {
           const startedAt = performance.now();
           osm.ways.buildIndex();
