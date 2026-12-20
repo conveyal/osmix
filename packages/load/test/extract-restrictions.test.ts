@@ -57,4 +57,32 @@ describe("createExtract turn restrictions", () => {
       expect(relationIds(after)).toEqual([21]);
     },
   );
+
+  it("leaves out a restriction nested in a multipolygon when the source lacks one of its members (smart)", () => {
+    const osm = buildOsm([
+      {
+        id: 20,
+        tags: { type: "multipolygon" },
+        members: [
+          { type: "way", ref: 10, role: "outer" },
+          { type: "relation", ref: 21, role: "" },
+        ],
+      },
+      {
+        id: 21,
+        tags: { type: "restriction", restriction: "no_left_turn" },
+        members: [
+          { type: "way", ref: 11, role: "from" },
+          { type: "way", ref: 98, role: "to" },
+        ],
+      },
+    ]);
+
+    const extract = createExtract(osm, bbox, "smart", quiet);
+
+    expect(relationIds(extract)).toEqual([20]);
+    expect(extract.relations.getById(20)?.members).toEqual([
+      { type: "way", ref: 10, role: "outer" },
+    ]);
+  });
 });

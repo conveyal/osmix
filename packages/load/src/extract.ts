@@ -166,9 +166,22 @@ export function createExtract(
         emitWays.add(index);
         addWayNodes(index, emitNodes);
       } else {
-        addCompleteRelation(index, osm.relations.getByIndex(index));
+        const nested = osm.relations.getByIndex(index);
+        // A restriction missing a member would restrict the wrong turn, so leave it out.
+        if (isRestrictionRelation(nested) && nested.members.some((m) => memberIndex(m) === -1)) {
+          continue;
+        }
+        addCompleteRelation(index, nested);
       }
     }
+  };
+  /** Whether a member of a reference-complete relation was added to the output. */
+  const isMemberEmitted = (member: OsmRelationMember): boolean => {
+    const index = memberIndex(member);
+    if (index === -1) return false;
+    if (member.type === "node") return emitNodes.has(index);
+    if (member.type === "way") return emitWays.has(index);
+    return selectedRelations.has(index);
   };
 
   for (let relationIndex = 0; relationIndex < osm.relations.size; relationIndex++) {
@@ -235,10 +248,10 @@ export function createExtract(
   for (const relationIndex of sortedIndexes(selectedRelations, osm.relations.ids)) {
     const relation = osm.relations.getByIndex(relationIndex);
     if (completeRelations.has(relationIndex)) {
-      // Every member present in the source was added to the output.
+      // Every member present in the source was added, except restrictions that lack a member.
       extracted.relations.addRelation({
         ...relation,
-        members: relation.members.filter((m) => memberIndex(m) !== -1),
+        members: relation.members.filter(isMemberEmitted),
       });
       continue;
     }
