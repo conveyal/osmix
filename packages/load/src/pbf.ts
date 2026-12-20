@@ -65,7 +65,14 @@ function resolveEffectiveExtractStrategy(
  * Options for loading OSM data from PBF.
  */
 export interface OsmFromPbfOptions extends OsmOptions {
+  /** Bbox to extract. Without `extractStrategy`, it is applied in-stream as `"simple"`. */
   extractBbox: GeoBbox2D;
+  /**
+   * `"simple"` filters while streaming and keeps relations by their node and way members
+   * only: relation members are dropped, so relations made only of relations are left out.
+   * `createExtract(osm, bbox, "simple")` keeps nested relations that reach the bbox. The other
+   * strategies load the whole file, then run `createExtract`.
+   */
   extractStrategy: ExtractStrategy;
   /** Optional tag-filter rules (worker-safe). Omitted => no tag filtering. */
   extractTagFilter?: ExtractTagFilterRules;

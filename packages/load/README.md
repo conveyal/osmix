@@ -89,7 +89,7 @@ That preflight applies to planned spatial indexes. Mandatory entity columns are 
 
 ### Load with bbox extraction during parse
 
-Pass `extractBbox` to clip or extract while streaming. When `extractStrategy` is omitted, bbox loads default to `"simple"` in-stream filtering.
+Pass `extractBbox` to clip or extract while streaming. When `extractStrategy` is omitted, bbox loads default to `"simple"` in-stream filtering. In-stream `"simple"` filtering keeps relations by their node and way members only: it drops relation members, so a relation whose members are all relations (such as a `route_master`) is left out. `createExtract(osm, bbox, "simple")` on a loaded dataset keeps nested relations that reach the bbox.
 
 ```ts check-docs
 import { fromPbf } from "osmix";
