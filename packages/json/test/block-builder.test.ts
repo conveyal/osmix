@@ -27,7 +27,7 @@ describe("OsmPbfBlockBuilder", () => {
         timestamp: 2_000,
         changeset: 10,
         uid: 12,
-        user_sid: 7,
+        user: "ann",
         visible: true,
       },
     });
@@ -42,7 +42,7 @@ describe("OsmPbfBlockBuilder", () => {
         timestamp: 5_000,
         changeset: 15,
         uid: 20,
-        user_sid: 8,
+        user: "bob",
         visible: false,
       },
     });
@@ -54,14 +54,14 @@ describe("OsmPbfBlockBuilder", () => {
     expect(dense?.id).toEqual([5, 1]);
     expect(dense?.lat).toEqual([10, 1]);
     expect(dense?.lon).toEqual([20, 1]);
-    expect(dense?.keys_vals).toEqual([1, 2, 0, 1, 3, 0]);
+    expect(dense?.keys_vals).toEqual([1, 2, 0, 1, 4, 0]);
     expect(dense?.denseinfo?.version).toEqual([1, 2]);
     expect(dense?.denseinfo?.timestamp).toEqual([2, 3]);
     expect(dense?.denseinfo?.changeset).toEqual([10, 5]);
     expect(dense?.denseinfo?.uid).toEqual([12, 8]);
-    expect(dense?.denseinfo?.user_sid).toEqual([7, 1]);
+    expect(dense?.denseinfo?.user_sid).toEqual([3, 2]);
     expect(dense?.denseinfo?.visible).toEqual([true, false]);
-    expect(decodeStringtable(builder)).toEqual(["", "name", "first", "second"]);
+    expect(decodeStringtable(builder)).toEqual(["", "name", "first", "ann", "second", "bob"]);
   });
 
   it("encodes ways and relations with delta members", () => {
@@ -153,7 +153,7 @@ describe("OsmPbfBlockBuilder", () => {
           timestamp,
           changeset: 4,
           uid: 5,
-          user_sid: 0,
+          user: "dense",
           visible: false,
         },
       });
@@ -215,7 +215,7 @@ describe("OsmPbfBlockBuilder", () => {
         version: 2,
         changeset: 4,
         uid: 5,
-        user_sid: 0,
+        user: "dense",
         visible: false,
       });
       expect(way.info).toMatchObject({ version: 3, changeset: 6, uid: 7, user: "way" });
@@ -261,5 +261,29 @@ describe("OsmPbfBlockBuilder", () => {
 
     const nodes = new OsmPbfBlockParser(builder).parseDenseNodes(dense);
     expect(nodes.map((node) => node.tags)).toEqual([{ x: "y" }, { name: "a" }, { k: "v" }]);
+  });
+
+  it("round-trips dense node user names, including nodes re-encoded into a new block", () => {
+    const source = new OsmPbfBlockBuilder({ includeInfo: true });
+    source.addWay({ id: 9, refs: [1], tags: { a: "b" } });
+    source.addDenseNode({ id: 1, lat: 1, lon: 1, info: { user: "ann" } });
+    source.addDenseNode({ id: 2, lat: 1, lon: 1, info: { user: "bob" } });
+    const sourceDense = source.group.dense;
+    if (!sourceDense) throw new Error("dense is undefined");
+    const parsed = new OsmPbfBlockParser(source, { includeInfo: true }).parseDenseNodes(
+      sourceDense,
+      { includeInfo: true },
+    );
+    expect(parsed.map((node) => node.info?.user)).toEqual(["ann", "bob"]);
+
+    // The parsed user_sid values index the source block's string table, not the copy's.
+    const copy = new OsmPbfBlockBuilder({ includeInfo: true });
+    for (const node of parsed) copy.addDenseNode(node);
+    const copyDense = copy.group.dense;
+    if (!copyDense) throw new Error("dense is undefined");
+    const reparsed = new OsmPbfBlockParser(copy, { includeInfo: true }).parseDenseNodes(copyDense, {
+      includeInfo: true,
+    });
+    expect(reparsed.map((node) => node.info?.user)).toEqual(["ann", "bob"]);
   });
 });

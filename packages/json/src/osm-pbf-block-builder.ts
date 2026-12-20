@@ -311,8 +311,11 @@ export class OsmPbfBlockBuilder implements OsmPbfBlock {
       this.delta.changeset = node.info?.changeset ?? 0;
       uid.push((node.info?.uid ?? 0) - this.delta.uid);
       this.delta.uid = node.info?.uid ?? 0;
-      user_sid.push((node.info?.user_sid ?? 0) - this.delta.user_sid);
-      this.delta.user_sid = node.info?.user_sid ?? 0;
+      // Like addInfo: index the user name in this block's string table. A parsed node's
+      // user_sid indexes the string table of the block it came from, not this one.
+      const userSid = this.getStringtableIndex(node.info?.user ?? "");
+      user_sid.push(userSid - this.delta.user_sid);
+      this.delta.user_sid = userSid;
       visible.push(node.info?.visible ?? true);
     }
   }

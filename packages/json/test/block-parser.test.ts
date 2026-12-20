@@ -36,7 +36,7 @@ describe("OsmPbfBlockParser", () => {
         timestamp: 2_000,
         changeset: 11,
         uid: 10,
-        user_sid: 5,
+        user: "dave",
         visible: true,
       },
     });
@@ -117,7 +117,8 @@ describe("OsmPbfBlockParser", () => {
         timestamp: 2_000,
         changeset: 11,
         uid: 10,
-        user_sid: 5,
+        user_sid: expect.any(Number),
+        user: "dave",
         visible: true,
       },
     });

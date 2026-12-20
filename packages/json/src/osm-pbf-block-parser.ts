@@ -333,6 +333,7 @@ export class OsmPbfBlockParser implements OsmPbfBlock {
           changeset: delta.changeset,
           uid: delta.uid,
           user_sid: delta.user_sid,
+          user: this.getString(delta.user_sid),
           visible: dense.denseinfo.visible[nodeIndex],
         };
       }
