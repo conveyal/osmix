@@ -70,8 +70,8 @@ export function hasExtractTagFilter(rules: ExtractTagFilterRules): boolean {
 
 /** Whether a single rule matches entity tags. */
 export function tagRuleMatches(tags: OsmTags | undefined, rule: ExtractTagFilterRule): boolean {
-  if (!tags) return false;
-  if (!(rule.key in tags)) return false;
+  // Own keys only: `in` would also match `constructor`, `toString` and other prototype keys.
+  if (!tags || !Object.hasOwn(tags, rule.key)) return false;
   if (rule.value === undefined) return true;
   return tags[rule.key] === rule.value;
 }
