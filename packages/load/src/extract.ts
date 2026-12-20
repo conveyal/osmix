@@ -33,13 +33,13 @@ export type ExtractStrategy = "simple" | "complete_ways" | "smart";
  * 1. Selects all nodes inside the bbox.
  * 2. Selects ways with at least one node inside the bbox, filtering refs to only include nodes inside the bbox.
  * 3. Selects relations with at least one member inside the bbox, filtering members to only include nodes and ways inside the bbox.
- *    Turn restrictions that would lose a member are dropped.
+ *    Turn restrictions that would lose a member, or that have a relation member, are dropped.
  *
  * Strategy "complete_ways":
  * 1. Selects all nodes inside the bbox.
  * 2. Selects ways with at least one node inside the bbox, adding missing way nodes from outside the bbox. All ways will be reference complete.
  * 3. Selects relations with at least one member inside the bbox leaving out any members that are not inside the bbox. Relations are not reference complete.
- *    Turn restrictions that would lose a member are dropped.
+ *    Turn restrictions that would lose a member, or that have a relation member, are dropped.
  *
  * Strategy "smart":
  * 1 & 2. Same as "complete_ways".
@@ -178,11 +178,14 @@ export function createExtract(
     if (!resolved.nodes.some(isNodeSelected) && !resolved.ways.some(isWaySelected)) continue;
     if (isRestrictionRelation(relation)) {
       // Smart completes restrictions, which are local, so only members the source lacks cut
-      // them. Other strategies keep a restriction only when every member is selected.
+      // them. Other strategies keep a restriction only when every member is a selected node or
+      // way: whether a relation member is kept depends on relations not yet visited.
       const cut =
         strategy === "smart"
           ? relation.members.some((member) => memberIndex(member) === -1)
-          : !relation.members.every(isMemberSelected);
+          : !relation.members.every(
+              (member) => member.type !== "relation" && isMemberSelected(member),
+            );
       if (cut) {
         droppedRestrictions++;
         continue;
