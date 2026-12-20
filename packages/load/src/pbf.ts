@@ -35,7 +35,7 @@ import {
   relationMatchesExtractTagRules,
   wayMatchesExtractTagRules,
 } from "./extract-tag-filter.ts";
-import { createExtract, type ExtractStrategy } from "./extract.ts";
+import { createExtract, type ExtractStrategy, OsmExtractNodeIndexError } from "./extract.ts";
 import {
   buildSelectedOsmSpatialIndexes,
   getOsmStorableBufferBytes,
@@ -258,6 +258,22 @@ export async function* startCreateOsmFromPbf(
     : null;
   const tagRulesActive = tagRules !== null && hasExtractTagFilter(tagRules) ? tagRules : null;
   const entityFilter = options.filter;
+  // Strategies other than simple run `createExtract` after loading, which needs the all-node
+  // index. Fail before parsing when the requested indexes can't include it.
+  const extractAfterLoad =
+    extractBbox !== undefined &&
+    effectiveExtractStrategy !== undefined &&
+    effectiveExtractStrategy !== "simple"
+      ? { bbox: extractBbox, strategy: effectiveExtractStrategy }
+      : undefined;
+  if (
+    extractAfterLoad &&
+    (options.spatialIndexes !== undefined
+      ? !options.spatialIndexes.nodes.includes("all")
+      : options.loadProfile === "view")
+  ) {
+    throw new OsmExtractNodeIndexError(extractAfterLoad.strategy);
+  }
   const { header, blocks } = await readOsmPbf(data);
   let osm = new Osm({
     ...options,
@@ -414,6 +430,10 @@ export async function* startCreateOsmFromPbf(
   } else {
     decision = selectOsmLoadProfile("full", projection, options.loadCapabilities);
   }
+  // Auto can resolve to View, which leaves out the all-node index.
+  if (extractAfterLoad && !decision.spatialIndexes.nodes.includes("all")) {
+    throw new OsmExtractNodeIndexError(extractAfterLoad.strategy);
+  }
   setOsmLoadDecision(osm, decision);
   yield progressEvent(
     `Using ${decision.resolvedProfile === "full" ? "Full" : "View"} load profile${decision.requestedProfile === "auto" ? " (selected automatically)" : ""}.`,
@@ -434,14 +454,10 @@ export async function* startCreateOsmFromPbf(
     spatialIndexes: spatialIndexesMs,
   };
 
-  if (
-    extractBbox &&
-    effectiveExtractStrategy !== undefined &&
-    effectiveExtractStrategy !== "simple"
-  ) {
-    yield progressEvent(`Creating extract using strategy ${effectiveExtractStrategy}...`);
+  if (extractAfterLoad) {
+    yield progressEvent(`Creating extract using strategy ${extractAfterLoad.strategy}...`);
     const extractStartedAt = performance.now();
-    const extractedOsm = createExtract(osm, extractBbox, effectiveExtractStrategy);
+    const extractedOsm = createExtract(osm, extractAfterLoad.bbox, extractAfterLoad.strategy);
     phaseTimingsMs["extract"] = performance.now() - extractStartedAt;
     phaseTimingsMs["total"] = performance.now() - totalStartedAt;
     const extractedDiagnostics = toCoreLoadDiagnostics(extractedOsm, decision, phaseTimingsMs);

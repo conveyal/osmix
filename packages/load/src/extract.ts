@@ -7,7 +7,7 @@
  * @module
  */
 
-import { MISSING_NODE_INDEX, Osm } from "@osmix/core";
+import { MISSING_NODE_INDEX, Osm, SpatialIndexNotBuiltError } from "@osmix/core";
 import { BitSet } from "@osmix/shared/bit-set";
 import { logProgress, type ProgressEvent, progressEvent } from "@osmix/shared/progress";
 import type { GeoBbox2D, OsmRelation, OsmRelationMember } from "@osmix/types";
@@ -25,6 +25,21 @@ const MAX_RELATION_DEPTH = 10;
  * - `"smart"`: Like complete_ways, plus fully resolves multipolygon relations.
  */
 export type ExtractStrategy = "simple" | "complete_ways" | "smart";
+
+/**
+ * `createExtract` finds the nodes in its bbox with the all-node spatial index, which the View
+ * load profile does not build. A `SpatialIndexNotBuiltError` that names the extract strategy.
+ */
+export class OsmExtractNodeIndexError extends SpatialIndexNotBuiltError {
+  readonly strategy: ExtractStrategy;
+
+  constructor(strategy: ExtractStrategy) {
+    super("all");
+    this.message = `A ${strategy} extract needs the all-node spatial index. Load with the Full profile, or include "all" in spatialIndexes.nodes.`;
+    this.name = "OsmExtractNodeIndexError";
+    this.strategy = strategy;
+  }
+}
 
 /**
  * Create a geographic extract from an existing Osm instance within a bounding box.
@@ -67,6 +82,7 @@ export function createExtract(
   onProgress: (progress: ProgressEvent) => void = logProgress,
 ): Osm {
   if (!osm.isReady()) throw Error("Osm is not ready for extraction.");
+  if (!osm.nodes.hasSpatialIndex("all")) throw new OsmExtractNodeIndexError(strategy);
 
   onProgress(
     progressEvent(
