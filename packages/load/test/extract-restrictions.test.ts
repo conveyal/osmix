@@ -85,4 +85,24 @@ describe("createExtract turn restrictions", () => {
       { type: "way", ref: 10, role: "outer" },
     ]);
   });
+
+  it("drops a smart restriction whose member is a relation instead of emptying it", () => {
+    const osm = buildOsm([
+      {
+        id: 20,
+        tags: { type: "restriction", restriction: "no_left_turn" },
+        members: [{ type: "relation", ref: 21, role: "" }],
+      },
+      {
+        id: 21,
+        tags: { type: "restriction", restriction: "no_left_turn" },
+        members: [
+          { type: "way", ref: 11, role: "from" },
+          { type: "way", ref: 98, role: "to" },
+        ],
+      },
+    ]);
+
+    expect(relationIds(createExtract(osm, bbox, "smart", quiet))).toEqual([]);
+  });
 });
