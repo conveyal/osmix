@@ -11,15 +11,28 @@ const header: OsmPbfHeaderBlock = {
   optional_features: ["DenseNodes"],
 };
 
+type Group = OsmPbfBlock["primitivegroup"][number];
+
 function block(
-  dense: OsmPbfBlock["primitivegroup"][number]["dense"],
-  ways: OsmPbfBlock["primitivegroup"][number]["ways"],
+  dense: Group["dense"],
+  ways: Group["ways"],
+  relations: Group["relations"] = [],
 ): OsmPbfBlock {
   return {
     stringtable: [encoder.encode("")],
-    primitivegroup: [{ nodes: [], dense, ways, relations: [] }],
+    primitivegroup: [{ nodes: [], dense, ways, relations }],
   };
 }
+
+/** A relation whose only member is node `ref`. */
+const nodeRelation = (id: number, ref: number) => ({
+  id,
+  keys: [],
+  vals: [],
+  roles_sid: [0],
+  memids: [ref],
+  types: [0],
+});
 
 async function pbf(...blocks: OsmPbfBlock[]) {
   return concatUint8(
@@ -74,5 +87,46 @@ describe("direct PBF way references", () => {
     await expect(
       fromPbf(data, { spatialIndexes: { nodes: [], ways: false, relations: false } }, () => {}),
     ).rejects.toBeInstanceOf(OsmPbfEntityOrderError);
+  });
+
+  it("keeps node members when a file with no ways is loaded with a simple bbox", async () => {
+    const data = await pbf(
+      block({ id: [10, 10], lat: [0, 50_000_000], lon: [0, 50_000_000], keys_vals: [0, 0] }, []),
+      block(undefined, [], [nodeRelation(200, 10), nodeRelation(201, 20)]),
+    );
+
+    const osm = await fromPbf(data, { extractBbox: [-1, -1, 1, 1] }, () => {});
+
+    expect([...osm.nodes.osmSorted()].map((node) => node.id)).toEqual([10]);
+    expect([...osm.relations.osmSorted()].map((relation) => relation.id)).toEqual([200]);
+  });
+
+  it("fails clearly when ways follow relations", async () => {
+    const data = await pbf(
+      block({ id: [10], lat: [0], lon: [0], keys_vals: [0] }, []),
+      block(undefined, [], [nodeRelation(200, 10)]),
+      block(undefined, [{ id: 100, keys: [], vals: [], refs: [10] }]),
+    );
+
+    const error = await fromPbf(data, {}, () => {}).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(OsmPbfEntityOrderError);
+    expect((error as OsmPbfEntityOrderError).violation).toBe("ways-after-relations");
+  });
+
+  it("fails clearly on nodes after relations under a simple bbox, and loads them without one", async () => {
+    const data = await pbf(
+      block(undefined, [], [nodeRelation(200, 10)]),
+      block({ id: [10], lat: [0], lon: [0], keys_vals: [0] }, []),
+    );
+
+    const error = await fromPbf(data, { extractBbox: [-1, -1, 1, 1] }, () => {}).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(OsmPbfEntityOrderError);
+    expect((error as OsmPbfEntityOrderError).violation).toBe("nodes-after-relations");
+
+    const osm = await fromPbf(data, {}, () => {});
+    expect(osm.nodes.size).toBe(1);
+    expect(osm.relations.size).toBe(1);
   });
 });

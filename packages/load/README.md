@@ -89,7 +89,7 @@ That preflight applies to planned spatial indexes. Mandatory entity columns are 
 
 ### Load with bbox extraction during parse
 
-Pass `extractBbox` to clip or extract while streaming. When `extractStrategy` is omitted, bbox loads default to `"simple"` in-stream filtering.
+Pass `extractBbox` to clip or extract while streaming. When `extractStrategy` is omitted, bbox loads default to `"simple"` in-stream filtering. In-stream `"simple"` filtering keeps relations by their node and way members only: it drops relation members, so a relation whose members are all relations (such as a `route_master`) is left out. `createExtract(osm, bbox, "simple")` on a loaded dataset keeps nested relations that reach the bbox.
 
 ```ts check-docs
 import { fromPbf } from "osmix";
@@ -235,7 +235,7 @@ for await (const entity of stream) {
 - Ways that reference nodes absent from the source file keep those refs (`missingRefIds`), and export writes them as they are. Some consumers fail on them: R5 can fail to build a network when such a way is the `via` way of a turn restriction.
 - Auto selects Full only when the all-node index is at most 256 MiB (67,108,864 nodes), the projected typed-array peak is below both 4 GiB and 40% of the device memory, and each allocation is below 80% of the tested buffer ceiling. The values are exported as `AUTO_LOAD_PROFILE_LIMITS`.
 - Memory after a Full load is about 5× the PBF file size. The peak during the load is about 6× to 7×. See [docs/limits.md](../../docs/limits.md#measured-memory-use) for measurements.
-- View supports simple in-stream extraction. Complete/smart extraction, deduplication, routing, and other arbitrary-node spatial operations require Full; callers must reload or explicitly build the all-node capability.
+- View supports simple in-stream extraction. Complete/smart extraction, deduplication, routing, and other arbitrary-node spatial operations require Full; callers must reload or explicitly build the all-node capability. `fromPbf` throws `OsmExtractNodeIndexError` before parsing when a `"complete_ways"` or `"smart"` extract is combined with `loadProfile: "view"` or `spatialIndexes` without `"all"`, and after parsing when Auto resolves to View. `createExtract` throws it on a dataset without the all-node index. It extends core's `SpatialIndexNotBuiltError`.
 
 ## Development
 

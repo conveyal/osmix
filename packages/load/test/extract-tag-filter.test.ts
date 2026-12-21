@@ -10,6 +10,15 @@ import {
 } from "../src/extract-tag-filter.ts";
 
 describe("extract-tag-filter", () => {
+  test("rules match only keys the tags have, not prototype keys", () => {
+    expect(tagRuleMatches({}, { key: "constructor" })).toBe(false);
+    expect(tagRuleMatches({ highway: "residential" }, { key: "toString" })).toBe(false);
+    expect(entityMatchesTagRules({ highway: "residential" }, [{ key: "hasOwnProperty" }])).toBe(
+      false,
+    );
+    expect(tagRuleMatches({ constructor: "yes" }, { key: "constructor" })).toBe(true);
+  });
+
   test("normalizeTagFilterRules trims and drops blank keys", () => {
     const normalized = normalizeTagFilterRules({
       nodes: [{ key: "  amenity ", value: "  bench  " }, { key: "  " }],

@@ -1,7 +1,9 @@
 import { concatUint8, osmBlockToPbfBlobBytes } from "@osmix/pbf";
 import type { OsmPbfBlock, OsmPbfHeaderBlock } from "@osmix/pbf";
+import type { GeoBbox2D } from "@osmix/types";
 import { describe, expect, it } from "vitest";
 
+import { createExtract, OsmExtractNodeIndexError } from "../src/extract";
 import { fromPbf } from "../src/pbf";
 
 const header: OsmPbfHeaderBlock = {
@@ -107,5 +109,51 @@ describe("spatial index selection", () => {
       total: expect.any(Number),
     });
     expect(osm.info().loadDiagnostics?.bytes.storageBytes).toBeGreaterThan(0);
+  });
+
+  it("rejects a complete_ways or smart extract without the all-node index before parsing", async () => {
+    // Not a PBF: the options alone must fail the load.
+    const notPbf = new Uint8Array([1, 2, 3]);
+    const extract = {
+      extractBbox: [-1, -1, 2, 2] as GeoBbox2D,
+      extractStrategy: "smart" as const,
+    };
+    await expect(
+      fromPbf(notPbf, { ...extract, loadProfile: "view" }, () => {}),
+    ).rejects.toBeInstanceOf(OsmExtractNodeIndexError);
+    await expect(
+      fromPbf(
+        notPbf,
+        {
+          ...extract,
+          extractStrategy: "complete_ways",
+          spatialIndexes: { nodes: ["tagged"], ways: true, relations: true },
+        },
+        () => {},
+      ),
+    ).rejects.toBeInstanceOf(OsmExtractNodeIndexError);
+  });
+
+  it("rejects a smart extract when Auto resolves to View", async () => {
+    await expect(
+      fromPbf(
+        await createPbf(),
+        {
+          extractBbox: [-1, -1, 2, 2],
+          extractStrategy: "smart",
+          loadProfile: "auto",
+          // A tiny device memory makes Auto choose View.
+          loadCapabilities: { deviceMemoryBytes: 1 },
+        },
+        () => {},
+      ),
+    ).rejects.toBeInstanceOf(OsmExtractNodeIndexError);
+  });
+
+  it("rejects createExtract on a dataset loaded without the all-node index", async () => {
+    const osm = await fromPbf(await createPbf(), { loadProfile: "view" }, () => {});
+    expect(() => createExtract(osm, [-1, -1, 2, 2], "simple", () => {})).toThrow(
+      /simple extract needs the all-node spatial index/,
+    );
   });
 });

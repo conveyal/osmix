@@ -60,6 +60,12 @@ describe("pruneUnreferencedNodes", () => {
   it("returns the source when there are no rules or nothing to remove", () => {
     const source = buildStreetsOsm();
     expect(pruneUnreferencedNodes(source, [])).toBe(source);
+    // Blank keys are not rules, so they keep an untagged standalone node too.
+    const standalone = new Osm({ id: "standalone" });
+    standalone.nodes.addNode({ id: 1, lat: 0, lon: 0 });
+    standalone.buildIndexes();
+    const blank = [{ key: " " }, { key: "", value: "x" }];
+    expect(pruneUnreferencedNodes(standalone, blank)).toBe(standalone);
     expect(pruneUnreferencedNodes(source, [{ key: "building" }, { key: "amenity" }])).not.toBe(
       source,
     );

@@ -7,7 +7,7 @@
  * @module
  */
 
-import { MISSING_NODE_INDEX, Osm } from "@osmix/core";
+import { MISSING_NODE_INDEX, Osm, SpatialIndexNotBuiltError } from "@osmix/core";
 import { BitSet } from "@osmix/shared/bit-set";
 import { logProgress, type ProgressEvent, progressEvent } from "@osmix/shared/progress";
 import type { GeoBbox2D, OsmRelation, OsmRelationMember } from "@osmix/types";
@@ -27,23 +27,38 @@ const MAX_RELATION_DEPTH = 10;
 export type ExtractStrategy = "simple" | "complete_ways" | "smart";
 
 /**
+ * `createExtract` finds the nodes in its bbox with the all-node spatial index, which the View
+ * load profile does not build. A `SpatialIndexNotBuiltError` that names the extract strategy.
+ */
+export class OsmExtractNodeIndexError extends SpatialIndexNotBuiltError {
+  readonly strategy: ExtractStrategy;
+
+  constructor(strategy: ExtractStrategy) {
+    super("all");
+    this.message = `A ${strategy} extract needs the all-node spatial index. Load with the Full profile, or include "all" in spatialIndexes.nodes.`;
+    this.name = "OsmExtractNodeIndexError";
+    this.strategy = strategy;
+  }
+}
+
+/**
  * Create a geographic extract from an existing Osm instance within a bounding box.
  *
  * Strategy "simple":
  * 1. Selects all nodes inside the bbox.
  * 2. Selects ways with at least one node inside the bbox, filtering refs to only include nodes inside the bbox.
  * 3. Selects relations with at least one member inside the bbox, filtering members to only include nodes and ways inside the bbox.
- *    Turn restrictions that would lose a member are dropped.
+ *    Turn restrictions that would lose a member, or that have a relation member, are dropped.
  *
  * Strategy "complete_ways":
  * 1. Selects all nodes inside the bbox.
  * 2. Selects ways with at least one node inside the bbox, adding missing way nodes from outside the bbox. All ways will be reference complete.
  * 3. Selects relations with at least one member inside the bbox leaving out any members that are not inside the bbox. Relations are not reference complete.
- *    Turn restrictions that would lose a member are dropped.
+ *    Turn restrictions that would lose a member, or that have a relation member, are dropped.
  *
  * Strategy "smart":
  * 1 & 2. Same as "complete_ways".
- * 3. Selects relations with at least one member inside the bbox. Multipolygons and turn restrictions get their missing members added from outside the bbox, so they are reference complete. Multipolygon members that the source itself lacks (e.g. boundaries cut by a regional file) are dropped and reported through `onProgress`; a turn restriction missing a member from the source is dropped.
+ * 3. Selects relations with at least one member inside the bbox. Multipolygons and turn restrictions get their missing members added from outside the bbox, so they are reference complete. Multipolygon members that the source itself lacks (e.g. boundaries cut by a regional file) are dropped and reported through `onProgress`; a turn restriction missing a member from the source, or with a relation member, is dropped.
  *
  * The "complete_ways" strategy preserves way geometry integrity but includes entities outside the bbox.
  * The "simple" strategy creates a strict spatial cut but may result in incomplete geometries.
@@ -67,6 +82,7 @@ export function createExtract(
   onProgress: (progress: ProgressEvent) => void = logProgress,
 ): Osm {
   if (!osm.isReady()) throw Error("Osm is not ready for extraction.");
+  if (!osm.nodes.hasSpatialIndex("all")) throw new OsmExtractNodeIndexError(strategy);
 
   onProgress(
     progressEvent(
@@ -150,6 +166,12 @@ export function createExtract(
   // members missing from the source are skipped rather than treated as errors.
   let skippedMembers = 0;
   let droppedRestrictions = 0;
+  /**
+   * Whether smart can't complete a restriction: the source lacks a member, or a member is a
+   * relation, which a restriction never legitimately has.
+   */
+  const isRestrictionIncomplete = (relation: OsmRelation): boolean =>
+    relation.members.some((member) => member.type === "relation" || memberIndex(member) === -1);
   /** Mark a relation reference complete, recursively adding its members to the emit sets. */
   const addCompleteRelation = (relationIndex: number, relation: OsmRelation): void => {
     if (completeRelations.has(relationIndex)) return;
@@ -166,9 +188,20 @@ export function createExtract(
         emitWays.add(index);
         addWayNodes(index, emitNodes);
       } else {
-        addCompleteRelation(index, osm.relations.getByIndex(index));
+        const nested = osm.relations.getByIndex(index);
+        // A restriction missing a member would restrict the wrong turn, so leave it out.
+        if (isRestrictionRelation(nested) && isRestrictionIncomplete(nested)) continue;
+        addCompleteRelation(index, nested);
       }
     }
+  };
+  /** Whether a member of a reference-complete relation was added to the output. */
+  const isMemberEmitted = (member: OsmRelationMember): boolean => {
+    const index = memberIndex(member);
+    if (index === -1) return false;
+    if (member.type === "node") return emitNodes.has(index);
+    if (member.type === "way") return emitWays.has(index);
+    return selectedRelations.has(index);
   };
 
   for (let relationIndex = 0; relationIndex < osm.relations.size; relationIndex++) {
@@ -177,12 +210,15 @@ export function createExtract(
     const resolved = resolveRelationMembers(relation, getRelation, MAX_RELATION_DEPTH);
     if (!resolved.nodes.some(isNodeSelected) && !resolved.ways.some(isWaySelected)) continue;
     if (isRestrictionRelation(relation)) {
-      // Smart completes restrictions, which are local, so only members the source lacks cut
-      // them. Other strategies keep a restriction only when every member is selected.
+      // Smart completes restrictions, which are local, so only members it can't complete cut
+      // them. Other strategies keep a restriction only when every member is a selected node or
+      // way: whether a relation member is kept depends on relations not yet visited.
       const cut =
         strategy === "smart"
-          ? relation.members.some((member) => memberIndex(member) === -1)
-          : !relation.members.every(isMemberSelected);
+          ? isRestrictionIncomplete(relation)
+          : !relation.members.every(
+              (member) => member.type !== "relation" && isMemberSelected(member),
+            );
       if (cut) {
         droppedRestrictions++;
         continue;
@@ -232,10 +268,10 @@ export function createExtract(
   for (const relationIndex of sortedIndexes(selectedRelations, osm.relations.ids)) {
     const relation = osm.relations.getByIndex(relationIndex);
     if (completeRelations.has(relationIndex)) {
-      // Every member present in the source was added to the output.
+      // Every member present in the source was added, except restrictions that lack a member.
       extracted.relations.addRelation({
         ...relation,
-        members: relation.members.filter((m) => memberIndex(m) !== -1),
+        members: relation.members.filter(isMemberEmitted),
       });
       continue;
     }

@@ -7,7 +7,11 @@
 import { MISSING_NODE_INDEX, Osm } from "@osmix/core";
 import { BitSet } from "@osmix/shared/bit-set";
 
-import { entityMatchesTagRules, type ExtractTagFilterRule } from "./extract-tag-filter.ts";
+import {
+  entityMatchesTagRules,
+  type ExtractTagFilterRule,
+  normalizeTagFilterRules,
+} from "./extract-tag-filter.ts";
 import { sortedIndexes } from "./sorted-indexes.ts";
 
 /**
@@ -22,7 +26,9 @@ import { sortedIndexes } from "./sorted-indexes.ts";
  */
 export function pruneUnreferencedNodes(osm: Osm, nodeRules: ExtractTagFilterRule[]): Osm {
   if (!osm.isReady()) throw Error("Osm is not ready for node pruning.");
-  if (nodeRules.length === 0) return osm;
+  // Rules with blank keys are ignored, so a list of only those is no rules.
+  const rules = normalizeTagFilterRules({ nodes: nodeRules, ways: [], relations: [] }).nodes;
+  if (rules.length === 0) return osm;
 
   const keep = new BitSet(osm.nodes.size);
   for (let wayIndex = 0; wayIndex < osm.ways.size; wayIndex++) {
@@ -42,7 +48,7 @@ export function pruneUnreferencedNodes(osm: Osm, nodeRules: ExtractTagFilterRule
   const nodeTags = osm.nodes.tags;
   for (let nodeIndex = 0; nodeIndex < osm.nodes.size; nodeIndex++) {
     if (keep.has(nodeIndex) || nodeTags.cardinality(nodeIndex) === 0) continue;
-    if (entityMatchesTagRules(nodeTags.getTags(nodeIndex), nodeRules)) keep.add(nodeIndex);
+    if (entityMatchesTagRules(nodeTags.getTags(nodeIndex), rules)) keep.add(nodeIndex);
   }
   if (keep.count === osm.nodes.size) return osm;
 

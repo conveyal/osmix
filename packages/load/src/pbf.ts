@@ -35,7 +35,7 @@ import {
   relationMatchesExtractTagRules,
   wayMatchesExtractTagRules,
 } from "./extract-tag-filter.ts";
-import { createExtract, type ExtractStrategy } from "./extract.ts";
+import { createExtract, type ExtractStrategy, OsmExtractNodeIndexError } from "./extract.ts";
 import {
   buildSelectedOsmSpatialIndexes,
   getOsmStorableBufferBytes,
@@ -65,7 +65,14 @@ function resolveEffectiveExtractStrategy(
  * Options for loading OSM data from PBF.
  */
 export interface OsmFromPbfOptions extends OsmOptions {
+  /** Bbox to extract. Without `extractStrategy`, it is applied in-stream as `"simple"`. */
   extractBbox: GeoBbox2D;
+  /**
+   * `"simple"` filters while streaming and keeps relations by their node and way members
+   * only: relation members are dropped, so relations made only of relations are left out.
+   * `createExtract(osm, bbox, "simple")` keeps nested relations that reach the bbox. The other
+   * strategies load the whole file, then run `createExtract`.
+   */
   extractStrategy: ExtractStrategy;
   /** Optional tag-filter rules (worker-safe). Omitted => no tag filtering. */
   extractTagFilter?: ExtractTagFilterRules;
@@ -81,17 +88,28 @@ export interface OsmFromPbfOptions extends OsmOptions {
   spatialIndexes: OsmSpatialIndexSelection;
 }
 
-/** A direct-reference PBF load requires standard nodes-before-ways ordering. */
+/** Where a PBF broke the nodes, ways, relations order that loading requires. */
+export type OsmPbfEntityOrderViolation =
+  | "nodes-after-ways"
+  | "ways-after-relations"
+  | "nodes-after-relations";
+
+/**
+ * A PBF load requires standard Type_then_ID ordering: all nodes, then all ways, then all
+ * relations. Nodes after relations are accepted unless a bbox extract has already indexed them.
+ */
 export class OsmPbfEntityOrderError extends Error {
   readonly code = "OSM_PBF_ENTITY_ORDER";
   readonly stage = "pbf-ingest";
-  readonly expectedOrder = "nodes-before-ways";
+  readonly expectedOrder = "nodes-ways-relations";
+  readonly violation: OsmPbfEntityOrderViolation;
 
-  constructor() {
+  constructor(violation: OsmPbfEntityOrderViolation = "nodes-after-ways") {
     super(
-      "This PBF contains nodes after way ingestion began. Direct way-reference indexing requires standard Type_then_ID ordering (all nodes before ways).",
+      `This PBF contains ${violation.replaceAll("-", " ")}. Loading requires standard Type_then_ID ordering (all nodes, then all ways, then all relations).`,
     );
     this.name = "OsmPbfEntityOrderError";
+    this.violation = violation;
   }
 }
 
@@ -247,6 +265,22 @@ export async function* startCreateOsmFromPbf(
     : null;
   const tagRulesActive = tagRules !== null && hasExtractTagFilter(tagRules) ? tagRules : null;
   const entityFilter = options.filter;
+  // Strategies other than simple run `createExtract` after loading, which needs the all-node
+  // index. Fail before parsing when the requested indexes can't include it.
+  const extractAfterLoad =
+    extractBbox !== undefined &&
+    effectiveExtractStrategy !== undefined &&
+    effectiveExtractStrategy !== "simple"
+      ? { bbox: extractBbox, strategy: effectiveExtractStrategy }
+      : undefined;
+  if (
+    extractAfterLoad &&
+    (options.spatialIndexes !== undefined
+      ? !options.spatialIndexes.nodes.includes("all")
+      : options.loadProfile === "view")
+  ) {
+    throw new OsmExtractNodeIndexError(extractAfterLoad.strategy);
+  }
   const { header, blocks } = await readOsmPbf(data);
   let osm = new Osm({
     ...options,
@@ -277,6 +311,7 @@ export async function* startCreateOsmFromPbf(
 
   let blockCount = 0;
   let wayIngestionStarted = false;
+  let relationIngestionStarted = false;
   for await (const block of blocks) {
     const blockStringIndexMap = osm.stringTable.createBlockIndexMap(block.stringtable);
 
@@ -285,11 +320,14 @@ export async function* startCreateOsmFromPbf(
       if (nodes && nodes.length > 0) throw Error("Nodes must be dense!");
 
       if (dense && dense.id.length > 0) {
-        if (wayIngestionStarted) throw new OsmPbfEntityOrderError();
+        if (wayIngestionStarted) throw new OsmPbfEntityOrderError("nodes-after-ways");
+        // A simple bbox extract indexes nodes when relations start, so later nodes can't join.
+        if (osm.nodes.isReady()) throw new OsmPbfEntityOrderError("nodes-after-relations");
         osm.nodes.addDenseNodes(dense, block, blockStringIndexMap, nodeIngestFilter);
       }
 
       if (ways.length > 0) {
+        if (relationIngestionStarted) throw new OsmPbfEntityOrderError("ways-after-relations");
         // Nodes are finished, build their index.
         if (!osm.nodes.isReady()) {
           const startedAt = performance.now();
@@ -317,6 +355,14 @@ export async function* startCreateOsmFromPbf(
       }
 
       if (relations.length > 0) {
+        relationIngestionStarted = true;
+        // The simple extract keeps relation members by looking up nodes, which a file with no
+        // ways has not indexed yet.
+        if (simpleSpatialNodeFilter && !osm.nodes.isReady()) {
+          const startedAt = performance.now();
+          osm.nodes.buildIndex();
+          entityIndexesMs += performance.now() - startedAt;
+        }
         if (!osm.ways.isReady()) {
           const startedAt = performance.now();
           osm.ways.buildIndex();
@@ -391,6 +437,10 @@ export async function* startCreateOsmFromPbf(
   } else {
     decision = selectOsmLoadProfile("full", projection, options.loadCapabilities);
   }
+  // Auto can resolve to View, which leaves out the all-node index.
+  if (extractAfterLoad && !decision.spatialIndexes.nodes.includes("all")) {
+    throw new OsmExtractNodeIndexError(extractAfterLoad.strategy);
+  }
   setOsmLoadDecision(osm, decision);
   yield progressEvent(
     `Using ${decision.resolvedProfile === "full" ? "Full" : "View"} load profile${decision.requestedProfile === "auto" ? " (selected automatically)" : ""}.`,
@@ -411,14 +461,10 @@ export async function* startCreateOsmFromPbf(
     spatialIndexes: spatialIndexesMs,
   };
 
-  if (
-    extractBbox &&
-    effectiveExtractStrategy !== undefined &&
-    effectiveExtractStrategy !== "simple"
-  ) {
-    yield progressEvent(`Creating extract using strategy ${effectiveExtractStrategy}...`);
+  if (extractAfterLoad) {
+    yield progressEvent(`Creating extract using strategy ${extractAfterLoad.strategy}...`);
     const extractStartedAt = performance.now();
-    const extractedOsm = createExtract(osm, extractBbox, effectiveExtractStrategy);
+    const extractedOsm = createExtract(osm, extractAfterLoad.bbox, extractAfterLoad.strategy);
     phaseTimingsMs["extract"] = performance.now() - extractStartedAt;
     phaseTimingsMs["total"] = performance.now() - totalStartedAt;
     const extractedDiagnostics = toCoreLoadDiagnostics(extractedOsm, decision, phaseTimingsMs);
