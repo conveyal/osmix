@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { fromPbf, type MergePlanOptions, merge, type PlanDecision } from "../src/index";
 import { createRemote, OsmixDatasetLossError, OsmixRemote } from "../src/remote";
+import { OsmixWorker } from "../src/worker";
 import { createBlockedBridgeFixture, entitySnapshot } from "./conflation-blocked-fixture";
 
 const monacoPbf = PBFs["monaco"]!;
@@ -1061,6 +1062,25 @@ describe("OsmixRemote", () => {
       },
       workerTestTimeout,
     );
+  });
+
+  describe("setChangesetFilters", () => {
+    it("rejects when the control worker refuses the filters", async () => {
+      using remote = await createRemote({ inProcess: true });
+      const refused = vi
+        .spyOn(OsmixWorker.prototype, "setChangesetFilters")
+        .mockImplementation(() => {
+          throw new Error("filters refused");
+        });
+      try {
+        await expect(remote.setChangesetFilters(["create"], ["node"])).rejects.toThrow(
+          "filters refused",
+        );
+      } finally {
+        refused.mockRestore();
+      }
+      await expect(remote.setChangesetFilters(["create"], ["node"])).resolves.toBeUndefined();
+    });
   });
 
   describe("worker pool management", () => {

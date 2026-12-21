@@ -1886,13 +1886,14 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   /**
    * Update filter settings for changeset viewing in the changeset worker.
    * Filters control which change types and entity types are visible when paginating.
+   * Await the result: it rejects when the control worker cannot apply the filters.
    */
-  setChangesetFilters(changeTypes: OsmChangeTypes[], entityTypes: OsmEntityType[]) {
+  setChangesetFilters(changeTypes: OsmChangeTypes[], entityTypes: OsmEntityType[]): Promise<void> {
     const storedChangeTypes = [...changeTypes];
     const storedEntityTypes = [...entityTypes];
     this.changesetChangeTypes = storedChangeTypes;
     this.changesetEntityTypes = storedEntityTypes;
-    void this.runWithWorker(
+    return this.runWithWorker(
       (worker) => worker.setChangesetFilters(storedChangeTypes, storedEntityTypes),
       { lane: "control", retry: "never" },
     );

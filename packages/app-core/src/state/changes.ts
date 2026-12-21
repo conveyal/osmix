@@ -23,7 +23,7 @@ export const changesAtom = atom(async (get) => {
   const changeTypeFilter = get(changeTypeFilterAtom);
   const entityTypeFilter = get(entityTypeFilterAtom);
   const remote = get(remoteAtom);
-  remote.setChangesetFilters(changeTypeFilter, entityTypeFilter);
+  await remote.setChangesetFilters(changeTypeFilter, entityTypeFilter);
   return remote.getChangesetPage(changeStats.osmId, page, pageSize);
 });
 
