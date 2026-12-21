@@ -13,6 +13,7 @@ export {
   OsmixCommittedMutationError,
   type OsmixCommittedMutation,
   OsmixDatasetLossError,
+  OsmixDatasetRemovedError,
   OsmixPlanRecoveryError,
   OsmixRemote,
   OsmixRemoteStateError,

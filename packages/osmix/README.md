@@ -233,7 +233,7 @@ const cafes = await remote.runWithWorker((worker) => worker.countCafes(osmId), {
 
 `runWithWorker()` reserves an available worker until the operation settles. Use the `control` lane for stateful sequences, and retry only read-only, replayable operations. `getWorker()` remains available for compatibility but does not participate in availability scheduling.
 
-Worker restart recovery never retains a second copy of input bytes. Shared datasets keep only their `SharedArrayBuffer` descriptors. In single-worker mode, datasets loaded from a `File` are replayed from that same file reference, and GeoParquet URLs or paths are reopened. Streams and raw buffers are one-shot sources: if their worker is lost, the next retry rejects with `OsmixDatasetLossError` instead of continuing against an empty worker. Custom `OsmixRemote` subclasses can implement `recoverDataset()` and call `registerDatasetForRecovery()` for application-owned durable sources such as IndexedDB or a filesystem path. Mutating operations are never retried. If a dataset transfer, rename, or deletion broadcast fails after only some workers may have committed it, the pool is disposed and later calls reject with `OsmixRemoteStateError` rather than reading divergent state.
+Worker restart recovery never retains a second copy of input bytes. Shared datasets keep only their `SharedArrayBuffer` descriptors. In single-worker mode, datasets loaded from a `File` are replayed from that same file reference, and GeoParquet URLs or paths are reopened. Streams and raw buffers are one-shot sources: if their worker is lost, the next retry rejects with `OsmixDatasetLossError` instead of continuing against an empty worker. Custom `OsmixRemote` subclasses can implement `recoverDataset()` and call `registerDatasetForRecovery()` for application-owned durable sources such as IndexedDB or a filesystem path. Mutating operations are never retried. If a dataset transfer, rename, or deletion broadcast fails after only some workers may have committed it, the pool is disposed and later calls reject with `OsmixRemoteStateError` rather than reading divergent state. A `delete()` or `rename()` that overlaps a load or replacement of the same ID wins: the load rejects with `OsmixDatasetRemovedError` and leaves nothing behind on the workers or in restart recovery. Subclasses that load datasets themselves take `removalMark()` before the load, call `discardIfRemoved()` inside the control-worker task that loaded it, and pass the mark to `populateOtherWorkers()`.
 
 A restarted control worker rebuilds each active merge plan and each dataset's duplicate fixes from the recovered inputs, and restores the current changeset filters. A plan whose restored inputs differ from the ones it was made from is dropped with `OsmixPlanRecoveryError` after everything else is restored.
 
@@ -307,7 +307,7 @@ if (from && to) {
 }
 ```
 
-The routing graph is automatically shared across all workers when using `SharedArrayBuffer`, so any worker can handle routing requests.
+The routing graph is automatically shared across all workers when using `SharedArrayBuffer`, so any worker can handle routing requests. When you replace a dataset under the same ID (a reload, merge, applied changes or `transferIn`), a graph built with `buildRoutingGraph` is rebuilt with the same speeds and shared again, and a restarted worker gets the current graph back.
 
 ### Extract, stream, and write back to PBF
 

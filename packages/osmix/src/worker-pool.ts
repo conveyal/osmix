@@ -28,7 +28,10 @@ export interface OsmixWorkerPoolRunOptions {
   priority?: number;
   /** Reject and restart the worker when execution exceeds this duration. */
   timeoutMs?: number;
-  /** Retry once after a worker failure or timeout. Defaults to `never`. */
+  /**
+   * Retry once after a worker failure or timeout. Defaults to `never`. The retry keeps
+   * its place in the queue, ahead of work submitted after it.
+   */
   retry?: WorkerTaskRetry;
   /** Remove queued work immediately; running RPCs settle in the background. */
   signal?: AbortSignal;
@@ -546,7 +549,7 @@ export class OsmixWorkerPool<T extends OsmixWorkerPingTarget = OsmixWorker>
     if (workerFailed) {
       if (!job.callerSettled && job.retry === "once" && job.retryCount === 0) {
         job.retryCount++;
-        job.sequence = this.sequence++;
+        // Keep the original sequence: work queued after this job must not overtake its retry.
         this.queue.push(job);
       } else if (!job.callerSettled) {
         job.callerSettled = true;
