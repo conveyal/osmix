@@ -329,6 +329,39 @@ describe("OsmixWorkerPool", () => {
     await pool.dispose();
   });
 
+  it("runs a retry ahead of work queued after the failed attempt", async () => {
+    const failed = new FakeConnection(0);
+    const replacement = new FakeConnection(1);
+    const connections = [failed, replacement];
+    const pool = await createOsmixWorkerPool<TestWorker>({
+      workerCount: 1,
+      createWorker: () => connections.shift()!,
+    });
+    const order: string[] = [];
+    let attempts = 0;
+    const replicate = pool.run(
+      async () => {
+        attempts++;
+        order.push(`replicate #${attempts}`);
+        if (attempts === 1) {
+          queueMicrotask(() => failed.fail());
+          return new Promise<number>(() => undefined);
+        }
+        return 1;
+      },
+      { retry: "once" },
+    );
+    await Promise.resolve();
+    const remove = pool.run(async () => {
+      order.push("delete");
+      return 2;
+    });
+    await expect(Promise.all([replicate, remove])).resolves.toEqual([1, 2]);
+    // A retry that ran after the delete would put the deleted dataset back on this worker.
+    expect(order).toEqual(["replicate #1", "replicate #2", "delete"]);
+    await pool.dispose();
+  });
+
   it("does not retry worker failures unless the operation opts in", async () => {
     const failed = new FakeConnection(0);
     const replacement = new FakeConnection(1);
