@@ -4,7 +4,13 @@ import type { FeatureCollection, LineString, Point } from "geojson";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { fromPbf, type MergePlanOptions, merge, type PlanDecision } from "../src/index";
-import { createRemote, OsmixDatasetLossError, OsmixRemote } from "../src/remote";
+import {
+  createRemote,
+  OsmixCommittedMutationError,
+  OsmixDatasetLossError,
+  OsmixDatasetRemovedError,
+  OsmixRemote,
+} from "../src/remote";
 import { OsmixWorker } from "../src/worker";
 import { createBlockedBridgeFixture, entitySnapshot } from "./conflation-blocked-fixture";
 
@@ -1059,6 +1065,145 @@ describe("OsmixRemote", () => {
         expect(merged.id).toBe("base-osm");
         expect(merged.stats.nodes).toBeGreaterThanOrEqual(1);
         expect(await remote.has("patch-osm")).toBe(false);
+      },
+      workerTestTimeout,
+    );
+  });
+
+  describe("delete during a load", () => {
+    it(
+      "lets a delete that overlaps a load win on every worker and in restart recovery",
+      async () => {
+        using remote = new RecoveryTestRemote();
+        await remote.initializeWorkerPool(2);
+        const pbfData = await getFixtureFile(monacoPbf.url);
+        const loading = remote.fromPbf(pbfData.slice().buffer, { id: "overlapped" });
+        const rejected = expect(loading).rejects.toBeInstanceOf(OsmixDatasetRemovedError);
+        await remote.delete("overlapped");
+        await rejected;
+        expect(await remote.hasForTest("overlapped")).toEqual([false, false]);
+        await expect(remote.restoreWorkerForTest(1)).resolves.toBeUndefined();
+      },
+      workerTestTimeout,
+    );
+
+    it(
+      "lets a delete issued while a load holds the control worker win",
+      async () => {
+        using remote = new RecoveryTestRemote();
+        await remote.initializeWorkerPool(2);
+        const pbfData = await getFixtureFile(monacoPbf.url);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const holding = remote.runWithWorker(() => gate, { lane: "control" });
+        const loading = remote.fromPbf(pbfData.slice().buffer, { id: "deleted-in-lease" });
+        const rejected = expect(loading).rejects.toBeInstanceOf(OsmixDatasetRemovedError);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const deleting = remote.delete("deleted-in-lease");
+        release();
+        await holding;
+        await rejected;
+        await deleting;
+        expect(await remote.hasForTest("deleted-in-lease")).toEqual([false, false]);
+        await expect(remote.restoreWorkerForTest(0)).resolves.toBeUndefined();
+      },
+      workerTestTimeout,
+    );
+
+    it(
+      "keeps a later load when a delete overlapped an earlier load's input preparation",
+      async () => {
+        using remote = new RecoveryTestRemote();
+        await remote.initializeWorkerPool(2);
+        const pbfData = await getFixtureFile(monacoPbf.url);
+        const prepare = vi.spyOn(
+          remote as unknown as { getTransferableData(data: unknown): Promise<unknown> },
+          "getTransferableData",
+        );
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        prepare.mockImplementationOnce(async (data) => {
+          await gate;
+          return data;
+        });
+        const first = remote.fromPbf(pbfData.slice().buffer, { id: "reloaded-during-prep" });
+        const rejected = expect(first).rejects.toBeInstanceOf(OsmixDatasetRemovedError);
+        await remote.delete("reloaded-during-prep");
+        const second = await remote.fromPbf(pbfData.slice().buffer, {
+          id: "reloaded-during-prep",
+        });
+        release();
+        await rejected;
+        expect(second.id).toBe("reloaded-during-prep");
+        expect(await remote.hasForTest("reloaded-during-prep")).toEqual([true, true]);
+        await expect(remote.restoreWorkerForTest(1)).resolves.toBeUndefined();
+      },
+      workerTestTimeout,
+    );
+
+    it(
+      "removes the patch everywhere when the base is deleted during a merge",
+      async () => {
+        using remote = new RecoveryTestRemote();
+        await remote.initializeWorkerPool(2);
+        const line = (lat: number, name: string) =>
+          new TextEncoder().encode(
+            JSON.stringify({
+              type: "FeatureCollection",
+              features: [
+                {
+                  type: "Feature",
+                  properties: { highway: "footway", name },
+                  geometry: {
+                    type: "LineString",
+                    coordinates: [
+                      [0, lat],
+                      [0.001, lat],
+                    ],
+                  },
+                },
+              ],
+            }),
+          );
+        await remote.fromGeoJSON(line(0, "Base path"), { id: "merge-base" });
+        await remote.fromGeoJSON(line(0.01, "Imported path"), { id: "merge-patch" });
+        const merging = remote.merge("merge-base", "merge-patch");
+        const deleting = remote.delete("merge-base");
+        const failure = await merging.then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        expect(failure).toBeInstanceOf(OsmixCommittedMutationError);
+        expect((failure as Error).cause).toBeInstanceOf(OsmixDatasetRemovedError);
+        await deleting;
+        expect(await remote.hasForTest("merge-base")).toEqual([false, false]);
+        expect(await remote.hasForTest("merge-patch")).toEqual([false, false]);
+        await expect(remote.restoreWorkerForTest(1)).resolves.toBeUndefined();
+      },
+      workerTestTimeout,
+    );
+
+    it(
+      "does not register a dataset deleted just before it is replicated",
+      async () => {
+        class DeleteBeforeReplication extends RecoveryTestRemote {
+          deletion: Promise<void> | undefined;
+          protected override populateOtherWorkers(
+            ...args: Parameters<OsmixRemote["populateOtherWorkers"]>
+          ) {
+            this.deletion ??= this.delete(args[1]);
+            return super.populateOtherWorkers(...args);
+          }
+        }
+        using remote = new DeleteBeforeReplication();
+        await remote.initializeWorkerPool(2);
+        const pbfData = await getFixtureFile(monacoPbf.url);
+        await expect(
+          remote.fromPbf(pbfData.slice().buffer, { id: "deleted-before-replication" }),
+        ).rejects.toBeInstanceOf(OsmixDatasetRemovedError);
+        await remote.deletion;
+        expect(await remote.hasForTest("deleted-before-replication")).toEqual([false, false]);
+        await expect(remote.restoreWorkerForTest(1)).resolves.toBeUndefined();
       },
       workerTestTimeout,
     );

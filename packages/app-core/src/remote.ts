@@ -125,10 +125,12 @@ export class OsmixAppRemote extends OsmixRemote<OsmixAppWorker> {
     signal?: AbortSignal,
     idPrefix = "",
   ): Promise<PbfUrlLoadResult> {
+    const mark = this.removalMark();
     return this.runWithWorker(
       async (worker) => {
         const result = await worker.fromPbfUrl({ url, options, idPrefix });
-        await this.populateOtherWorkers(worker, result.info.id);
+        await this.discardIfRemoved(worker, result.info.id, mark);
+        await this.populateOtherWorkers(worker, result.info.id, mark);
         return result;
       },
       { lane: "control", retry: "never", signal },
@@ -153,10 +155,12 @@ export class OsmixAppRemote extends OsmixRemote<OsmixAppWorker> {
    */
   async storeCurrentOsm(osmId: OsmId, fileInfo: StoredFileInfo): Promise<void> {
     const id = this.getId(osmId);
+    const mark = this.removalMark();
     await this.runWithWorker((worker) => worker.storeCurrentOsm(id, fileInfo), {
       lane: "control",
       retry: "never",
     });
+    this.assertNotRemovedSince(id, mark);
     this.storageRecoveryIds.set(id, fileInfo.fileHash);
     this.registerDatasetForRecovery(id);
   }
@@ -175,16 +179,19 @@ export class OsmixAppRemote extends OsmixRemote<OsmixAppWorker> {
     info: OsmInfo;
   } | null> {
     const storageId = this.getId(osmId);
+    const mark = this.removalMark();
     const result = await this.runWithWorker(
       async (worker) => {
         const osmEntry = await worker.loadFromStorage(storageId, true, targetId);
         if (!osmEntry) return null;
-        await this.populateOtherWorkers(worker, osmEntry.info.id);
+        await this.discardIfRemoved(worker, osmEntry.info.id, mark);
+        await this.populateOtherWorkers(worker, osmEntry.info.id, mark);
         return osmEntry;
       },
       { lane: "control", retry: "never", signal },
     );
     if (result) {
+      this.assertNotRemovedSince(result.info.id, mark);
       this.storageRecoveryIds.set(result.info.id, storageId);
       this.registerDatasetForRecovery(result.info.id);
     }

@@ -288,6 +288,20 @@ export class OsmixDatasetLossError extends Error {
   }
 }
 
+/**
+ * A dataset was deleted or renamed away while an operation that registers it was running.
+ * The removal wins: the operation does not register the dataset for restart recovery.
+ */
+export class OsmixDatasetRemovedError extends Error {
+  readonly datasetId: string;
+
+  constructor(datasetId: string) {
+    super(`Dataset ${datasetId} was deleted or renamed while it was being loaded or replaced`);
+    this.name = "OsmixDatasetRemovedError";
+    this.datasetId = datasetId;
+  }
+}
+
 /** A broadcast state change may have left worker slots with divergent state. */
 export class OsmixRemoteStateError extends Error {
   readonly operation: string;
@@ -482,6 +496,9 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   private readonly retainedLoadDecisions = new Map<string, OsmLoadDecision | null>();
   private readonly retainedRoutingGraphs = new Map<string, RoutingGraphTransferables>();
   private readonly routingGraphOptions = new Map<string, RoutingGraphOptions>();
+  /** Increases with every delete or rename; `removedAt` holds each ID's latest value. */
+  private removalSequence = 0;
+  private readonly removedAt = new Map<string, number>();
   private onProgress: ((progress: Progress) => void) | undefined;
   private disposal: Promise<void> | null = null;
   private poolMode: OsmixMode | null = null;
@@ -704,6 +721,67 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     this.routingGraphOptions.delete(id);
   }
 
+  /**
+   * A mark to pass to {@link assertNotRemovedSince}. Take it before an operation that loads or
+   * replaces a dataset, then check it before registering the dataset after any `await`.
+   */
+  protected removalMark(): number {
+    return this.removalSequence;
+  }
+
+  /** Throw {@link OsmixDatasetRemovedError} if `osmId` was deleted or renamed after `mark`. */
+  protected assertNotRemovedSince(osmId: OsmId, mark: number): void {
+    if (this.isRemovedSince(osmId, mark)) throw new OsmixDatasetRemovedError(this.getId(osmId));
+  }
+
+  private isRemovedSince(osmId: OsmId, mark: number): boolean {
+    return (this.removedAt.get(this.getId(osmId)) ?? 0) > mark;
+  }
+
+  /**
+   * Run a load on the control worker. If the loaded ID was deleted or renamed after the load was
+   * queued,
+   * remove what the load created while it still holds the control worker, so the removal wins
+   * without touching a later load of the same ID, then throw {@link OsmixDatasetRemovedError}.
+   */
+  private async loadOnControl<R extends { id: string }>(
+    entryMark: number,
+    requestedId: string | undefined,
+    load: (worker: Comlink.Remote<T>) => R | Promise<R>,
+    options: OsmixRunWithWorkerOptions,
+  ): Promise<{ info: R; mark: number }> {
+    // A removal of the requested ID while the input was being prepared wins before any work.
+    if (requestedId !== undefined) this.assertNotRemovedSince(requestedId, entryMark);
+    // Take the mark in the same tick the load is queued: a removal before this point ran its
+    // worker jobs ahead of the load, and must not make the load discard a later load's data.
+    const mark = this.removalMark();
+    const info = await this.runWithWorker(async (worker) => {
+      const info = await load(worker);
+      await this.discardIfRemoved(worker, info.id, mark);
+      return info;
+    }, options);
+    return { info, mark };
+  }
+
+  /**
+   * Call from inside the control-worker task that loaded `osmId`: if it was deleted or renamed
+   * since `mark`, delete it from that worker and throw {@link OsmixDatasetRemovedError}.
+   */
+  protected async discardIfRemoved(
+    control: Comlink.Remote<OsmixWorker>,
+    osmId: OsmId,
+    mark: number,
+  ): Promise<void> {
+    const id = this.getId(osmId);
+    if (!this.isRemovedSince(id, mark)) return;
+    await control.delete(id);
+    throw new OsmixDatasetRemovedError(id);
+  }
+
+  private recordRemoval(id: string): void {
+    this.removedAt.set(id, ++this.removalSequence);
+  }
+
   private invalidateMergeStateForDataset(osmId: OsmId): void {
     const id = this.getId(osmId);
     // Dataset IDs are logical keys and loaders may replace the contents under one.
@@ -862,17 +940,24 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    * Synchronize an `Osm` instance from one worker to all others using SharedArrayBuffer.
    * No-op if SharedArrayBuffer is unsupported (single-worker mode).
    */
-  protected async populateOtherWorkers(worker: Comlink.Remote<OsmixWorker>, osmId: OsmId) {
-    await this.replicateDataset(worker, osmId);
+  protected async populateOtherWorkers(
+    worker: Comlink.Remote<OsmixWorker>,
+    osmId: OsmId,
+    mark = this.removalMark(),
+  ) {
+    await this.replicateDataset(worker, osmId, mark);
     await this.synchronizeRoutingGraph(worker, osmId);
   }
 
-  private async replicateDataset(worker: Comlink.Remote<OsmixWorker>, osmId: OsmId) {
+  private async replicateDataset(worker: Comlink.Remote<OsmixWorker>, osmId: OsmId, mark: number) {
     const pool = this.getPool();
+    // A delete or rename that overlapped the load wins: never register the removed ID again.
+    this.assertNotRemovedSince(osmId, mark);
     this.registerDatasetForRecovery(osmId);
     if (pool.workerCount <= 1 && !canShareArrayBuffers()) return;
     const transferables = await worker.getOsmBuffers(this.getId(osmId));
     const loadDecision = await worker.getLoadDecision(this.getId(osmId));
+    this.assertNotRemovedSince(osmId, mark);
     const isShared = hasOnlySharedBackingBuffers(transferables);
     if (pool.workerCount > 1 && !isShared) {
       throw Error("Multiple workers require a SharedArrayBuffer-backed OSM dataset");
@@ -896,8 +981,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   }
 
   /** Replicate a control-worker dataset and retain its shared descriptors for recovery. */
-  protected async populateDatasetFromControl(osmId: OsmId): Promise<void> {
-    await this.runWithWorker((worker) => this.populateOtherWorkers(worker, osmId), {
+  protected async populateDatasetFromControl(
+    osmId: OsmId,
+    mark = this.removalMark(),
+  ): Promise<void> {
+    await this.runWithWorker((worker) => this.populateOtherWorkers(worker, osmId, mark), {
       lane: "control",
       retry: "once",
     });
@@ -925,11 +1013,15 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     data: ArrayBufferLike | ReadableStream | Uint8Array | File,
     options: Partial<OsmFromPbfOptions> = {},
   ) {
+    const entryMark = this.removalMark();
     const transferableData = await this.getTransferableData(data);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) => worker.fromPbf(transfer({ data: transferableData, options })),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     const replayOptions = { ...options };
     this.datasetRestorers.set(
@@ -943,7 +1035,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
           }
         : null,
     );
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -956,14 +1048,18 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     sourceOsmId: OsmId,
     options: Partial<OsmFromPbfOptions> & { id: string; extractBbox: GeoBbox2D },
   ) {
+    const entryMark = this.removalMark();
     const sourceId = this.getId(sourceOsmId);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) => worker.extract({ sourceId, options: structuredClone(options) }),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     this.datasetRestorers.set(osmInfo.id, null);
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -1043,8 +1139,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     data: ArrayBufferLike | ReadableStream | Uint8Array | File,
     options: Partial<OsmOptions> = {},
   ) {
+    const entryMark = this.removalMark();
     const transferableData = await this.getTransferableData(data);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) =>
         worker.fromGeoJSON(
           transfer({
@@ -1054,6 +1153,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
         ),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     const replayOptions = { ...options };
     this.datasetRestorers.set(
@@ -1067,7 +1167,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
           }
         : null,
     );
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -1079,8 +1179,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     data: ArrayBufferLike | ReadableStream | Uint8Array | File,
     options: Partial<OsmOptions> = {},
   ) {
+    const entryMark = this.removalMark();
     const transferableData = await this.getTransferableData(data);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) =>
         worker.fromShapefile(
           transfer({
@@ -1090,6 +1193,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
         ),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     const replayOptions = { ...options };
     this.datasetRestorers.set(
@@ -1103,7 +1207,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
           }
         : null,
     );
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -1117,10 +1221,13 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     options: Partial<OsmOptions> = {},
     gtfsOptions: GtfsConversionOptions = {},
   ) {
+    const entryMark = this.removalMark();
     const gtfsData = (value: typeof data) =>
       value instanceof Blob ? Promise.resolve(value) : this.getTransferableData(value);
     const transferableData = await gtfsData(data);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) =>
         worker.fromGtfs(
           transfer({
@@ -1131,6 +1238,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
         ),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     const replayOptions = { ...options };
     const replayGtfsOptions = { ...gtfsOptions };
@@ -1149,7 +1257,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
           }
         : null,
     );
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -1246,8 +1354,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     options: Partial<OsmOptions> = {},
     readOptions: GeoParquetReadOptions = {},
   ) {
+    const entryMark = this.removalMark();
     const transferableData = await this.getGeoParquetTransferableData(data);
-    const osmInfo = await this.runWithWorker(
+    const { info: osmInfo, mark } = await this.loadOnControl(
+      entryMark,
+      options.id,
       (worker) =>
         worker.fromGeoParquet(
           transfer({
@@ -1258,6 +1369,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
         ),
       { lane: "control", retry: "never" },
     );
+    this.assertNotRemovedSince(osmInfo.id, mark);
     this.invalidateMergeStateForDataset(osmInfo.id);
     const replayOptions = { ...options };
     const replayReadOptions = { ...readOptions };
@@ -1284,7 +1396,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
           }
         : null,
     );
-    await this.populateDatasetFromControl(osmInfo.id);
+    await this.populateDatasetFromControl(osmInfo.id, mark);
     return this.wrap(osmInfo);
   }
 
@@ -1414,6 +1526,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    */
   async delete(osmId: OsmId): Promise<void> {
     const id = this.getId(osmId);
+    this.recordRemoval(id);
     this.invalidateMergeStateForDataset(id);
     this.unregisterDatasetForRecovery(id);
     await this.broadcastStateChange("dataset deletion", (worker) => worker.delete(id));
@@ -1442,6 +1555,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     // Update the id in the transferables
     const updatedTransferables = { ...transferables, id: toId };
     const restorer = this.datasetRestorers.get(from) ?? null;
+    this.recordRemoval(from);
     this.unregisterDatasetForRecovery(from);
     this.unregisterDatasetForRecovery(toId);
     this.datasetRestorers.set(toId, restorer);
@@ -1587,7 +1701,10 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     if (pool.workerCount > 1 && !isShared) {
       throw Error("Multiple workers require a SharedArrayBuffer-backed routing graph");
     }
-    if (isShared) this.retainedRoutingGraphs.set(this.getId(osmId), transferables);
+    // Retain a graph only for a dataset that restart recovery still restores.
+    if (isShared && this.datasetRestorers.has(this.getId(osmId))) {
+      this.retainedRoutingGraphs.set(this.getId(osmId), transferables);
+    }
     if (pool.workerCount <= 1) return;
     const options = this.routingGraphOptions.get(this.getId(osmId));
     await this.broadcastStateChange(
@@ -1634,9 +1751,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    * @returns Graph statistics (node and edge counts).
    */
   async buildRoutingGraph(osmId: OsmId, filter?: HighwayFilter, defaultSpeeds?: DefaultSpeeds) {
+    const mark = this.removalMark();
     return this.runWithWorker(
       async (worker) => {
         const stats = await worker.buildRoutingGraph(this.getId(osmId), filter, defaultSpeeds);
+        this.assertNotRemovedSince(osmId, mark);
         this.routingGraphOptions.set(this.getId(osmId), { filter, defaultSpeeds });
         await this.populateRoutingGraphToOtherWorkers(worker, osmId);
         return stats;
@@ -1702,19 +1821,21 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    * Synchronizes the merged result across all workers.
    */
   async merge(baseOsmId: OsmId, patchOsmId: OsmId, options: MergePlanOptions = {}) {
+    const mark = this.removalMark();
     const osmId = await this.runWithWorker(
       (worker) => worker.merge(this.getId(baseOsmId), this.getId(patchOsmId), options),
       { lane: "control", retry: "never" },
     );
     this.invalidateMergeStateForDataset(baseOsmId);
     this.invalidateMergeStateForDataset(patchOsmId);
-    this.markDatasetUnrecoverable(osmId);
+    // A base deleted during the merge stays unregistered; the patch is still removed below.
+    if (!this.isRemovedSince(osmId, mark)) this.markDatasetUnrecoverable(osmId);
     try {
       // The control worker already removed the patch. Forget its recovery source
       // and remove replicas before any fallible result synchronization; otherwise
       // a refresh-only retry could resurrect the deleted input after restart.
       await this.delete(patchOsmId);
-      await this.populateDatasetFromControl(osmId);
+      await this.populateDatasetFromControl(osmId, mark);
       const merged = await this.get(osmId);
       return this.wrap(merged.info());
     } catch (cause) {
@@ -1878,16 +1999,18 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   async applyMergePlan(baseOsmId: OsmId) {
     const baseId = this.getId(baseOsmId);
     const state = this.getActivePlan(baseId);
+    const mark = this.removalMark();
     const result = await this.runWithWorker((worker) => worker.applyMergePlan(baseId), {
       lane: "control",
       retry: "never",
     });
     this.invalidateMergeStateForDataset(baseId);
     this.invalidateMergeStateForDataset(state.patchOsmId);
-    this.markDatasetUnrecoverable(baseId);
+    // A base deleted during the apply stays unregistered; the patch is still removed below.
+    if (!this.isRemovedSince(baseId, mark)) this.markDatasetUnrecoverable(baseId);
     try {
       await this.delete(state.patchOsmId);
-      await this.populateDatasetFromControl(baseId);
+      await this.populateDatasetFromControl(baseId, mark);
       const merged = await this.get(baseId);
       return { dataset: this.wrap(merged.info()), summary: result.summary, stats: result.stats };
     } catch (cause) {
@@ -1927,14 +2050,16 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    */
   async applyChangesAndReplace(osmId: OsmId) {
     const id = this.getId(osmId);
+    const mark = this.removalMark();
     await this.runWithWorker((worker) => worker.applyChangesAndReplace(id), {
       lane: "control",
       retry: "never",
     });
+    this.assertNotRemovedSince(id, mark);
     this.invalidateMergeStateForDataset(id);
     this.markDatasetUnrecoverable(id);
     try {
-      await this.populateDatasetFromControl(id);
+      await this.populateDatasetFromControl(id, mark);
     } catch (cause) {
       throw new OsmixCommittedMutationError("applyChangesAndReplace", id, cause);
     }
