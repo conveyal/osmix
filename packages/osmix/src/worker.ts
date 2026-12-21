@@ -347,9 +347,12 @@ export class OsmixWorker extends EventTarget {
 
   /**
    * Accept transferables from another worker or main thread and reconstruct an Osm instance.
-   * Used when SharedArrayBuffer is supported to share data across workers.
+   * Used when SharedArrayBuffer is supported to share data across workers. Drops any routing
+   * graph held under the ID instead of rebuilding it here: the source sends its graph with
+   * `transferRoutingGraphIn`, so every worker routes over the same graph.
    */
   transferIn(transferables: OsmTransferables, loadDecision?: OsmLoadDecision | null) {
+    this.graphs.delete(transferables.id);
     this.set(transferables.id, new Osm(transferables));
     this.setLoadDecision(transferables.id, loadDecision ?? null);
   }
@@ -511,9 +514,17 @@ export class OsmixWorker extends EventTarget {
    *
    * @param osmId - ID to associate with the graph.
    * @param transferables - Routing graph transferables.
+   * @param filter - The filter the graph was built with, kept for rebuilding it when the
+   *   dataset is replaced.
+   * @param defaultSpeeds - The speeds the graph was built with, kept for the same reason.
    */
-  transferRoutingGraphIn(osmId: string, transferables: RoutingGraphTransferables) {
-    this.graphs.set(osmId, new RoutingGraph(transferables));
+  transferRoutingGraphIn(
+    osmId: string,
+    transferables: RoutingGraphTransferables,
+    filter?: HighwayFilter,
+    defaultSpeeds?: DefaultSpeeds,
+  ) {
+    this.graphs.set(osmId, new RoutingGraph(transferables, filter, defaultSpeeds));
   }
 
   /**

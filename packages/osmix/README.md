@@ -307,7 +307,7 @@ if (from && to) {
 }
 ```
 
-The routing graph is automatically shared across all workers when using `SharedArrayBuffer`, so any worker can handle routing requests.
+The routing graph is automatically shared across all workers when using `SharedArrayBuffer`, so any worker can handle routing requests. When you replace a dataset under the same ID (a reload, merge, applied changes or `transferIn`), a graph built with `buildRoutingGraph` is rebuilt with the same speeds and shared again, and a restarted worker gets the current graph back.
 
 ### Extract, stream, and write back to PBF
 

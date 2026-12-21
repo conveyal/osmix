@@ -461,6 +461,12 @@ interface ActivePlanState {
   inputs: { base: string; patch: string };
 }
 
+/** The options a routing graph was built with, to build it again for a replaced dataset. */
+interface RoutingGraphOptions {
+  filter?: HighwayFilter;
+  defaultSpeeds?: DefaultSpeeds;
+}
+
 type DatasetRestorer<T extends OsmixWorker> = (
   worker: Comlink.Remote<T>,
   datasetId: string,
@@ -475,6 +481,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
   private readonly retainedDatasets = new Map<string, OsmTransferables>();
   private readonly retainedLoadDecisions = new Map<string, OsmLoadDecision | null>();
   private readonly retainedRoutingGraphs = new Map<string, RoutingGraphTransferables>();
+  private readonly routingGraphOptions = new Map<string, RoutingGraphOptions>();
   private onProgress: ((progress: Progress) => void) | undefined;
   private disposal: Promise<void> | null = null;
   private poolMode: OsmixMode | null = null;
@@ -694,6 +701,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     this.retainedDatasets.delete(id);
     this.retainedLoadDecisions.delete(id);
     this.retainedRoutingGraphs.delete(id);
+    this.routingGraphOptions.delete(id);
   }
 
   private invalidateMergeStateForDataset(osmId: OsmId): void {
@@ -768,7 +776,18 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     }
 
     for (const [osmId, transferables] of this.retainedRoutingGraphs) {
-      await worker.transferRoutingGraphIn(osmId, transferables);
+      const options = this.routingGraphOptions.get(osmId);
+      await worker.transferRoutingGraphIn(
+        osmId,
+        transferables,
+        options?.filter,
+        options?.defaultSpeeds,
+      );
+    }
+    // Without shared buffers there is no retained graph: build it again with the same options.
+    for (const [osmId, options] of this.routingGraphOptions) {
+      if (this.retainedRoutingGraphs.has(osmId) || !(await worker.has(osmId))) continue;
+      await worker.buildRoutingGraph(osmId, options.filter, options.defaultSpeeds);
     }
     if (index === 0) {
       for (const state of this.activeChangesets.values()) {
@@ -844,6 +863,11 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
    * No-op if SharedArrayBuffer is unsupported (single-worker mode).
    */
   protected async populateOtherWorkers(worker: Comlink.Remote<OsmixWorker>, osmId: OsmId) {
+    await this.replicateDataset(worker, osmId);
+    await this.synchronizeRoutingGraph(worker, osmId);
+  }
+
+  private async replicateDataset(worker: Comlink.Remote<OsmixWorker>, osmId: OsmId) {
     const pool = this.getPool();
     this.registerDatasetForRecovery(osmId);
     if (pool.workerCount <= 1 && !canShareArrayBuffers()) return;
@@ -1379,6 +1403,10 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     await this.broadcastStateChange("dataset transfer", (worker) =>
       worker.transferIn(transfer(transferables)),
     );
+    await this.runWithWorker((worker) => this.synchronizeRoutingGraph(worker, transferables.id), {
+      lane: "control",
+      retry: "once",
+    });
   }
 
   /**
@@ -1561,16 +1589,44 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     }
     if (isShared) this.retainedRoutingGraphs.set(this.getId(osmId), transferables);
     if (pool.workerCount <= 1) return;
+    const options = this.routingGraphOptions.get(this.getId(osmId));
     await this.broadcastStateChange(
       "routing graph replication",
-      (target) => target.transferRoutingGraphIn(this.getId(osmId), transferables),
+      (target) =>
+        target.transferRoutingGraphIn(
+          this.getId(osmId),
+          transferables,
+          options?.filter,
+          options?.defaultSpeeds,
+        ),
       { eligibleWorkerIndexes: pool.workerIndexes.slice(1), retry: "once" },
     );
   }
 
   /**
+   * After a dataset is replaced or transferred in, give every worker the control worker's graph
+   * for it, built with the options of the last `buildRoutingGraph`. Without this, each worker
+   * would keep its own rebuild, and a restarted worker would get the graph of the old data.
+   */
+  private async synchronizeRoutingGraph(control: Comlink.Remote<OsmixWorker>, osmId: OsmId) {
+    const id = this.getId(osmId);
+    const options = this.routingGraphOptions.get(id);
+    if (!options) {
+      this.retainedRoutingGraphs.delete(id);
+      return;
+    }
+    if (!(await control.hasRoutingGraph(id))) {
+      await control.buildRoutingGraph(id, options.filter, options.defaultSpeeds);
+    }
+    await this.populateRoutingGraphToOtherWorkers(control, id);
+  }
+
+  /**
    * Build a routing graph for an Osm instance in a worker.
-   * Graph is built in the first available worker, then synchronized across all workers.
+   * Graph is built in the control worker, then synchronized across all workers. When the
+   * dataset is replaced under the same ID (a reload, merge, applied changes or `transferIn`),
+   * the graph is rebuilt with the same options and synchronized again; a restarted worker gets
+   * the current graph back. Renaming, copying or deleting the dataset drops its graph.
    *
    * @param osmId - ID of the Osm instance to build a graph for.
    * @param filter - Optional filter function to determine which ways are routable.
@@ -1581,6 +1637,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     return this.runWithWorker(
       async (worker) => {
         const stats = await worker.buildRoutingGraph(this.getId(osmId), filter, defaultSpeeds);
+        this.routingGraphOptions.set(this.getId(osmId), { filter, defaultSpeeds });
         await this.populateRoutingGraphToOtherWorkers(worker, osmId);
         return stats;
       },
@@ -1922,6 +1979,7 @@ export class OsmixRemote<T extends OsmixWorker = OsmixWorker> {
     this.retainedDatasets.clear();
     this.retainedLoadDecisions.clear();
     this.retainedRoutingGraphs.clear();
+    this.routingGraphOptions.clear();
     this.poolMode = null;
     this.terminalError = null;
     this.disposal = (async () => {
