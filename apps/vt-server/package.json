@@ -8,11 +8,11 @@
     "start": "node server.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.6",
     "@osmix/core": "workspace:*",
     "@osmix/types": "workspace:*",
     "@osmix/vt": "workspace:*",
-    "hono": "^4.13.8",
+    "hono": "^4.13.26",
     "maplibre-gl": "catalog:",
     "osmix": "workspace:*"
   },
